@@ -13,7 +13,7 @@
 <br>
 Sans compte, sans pub, sans abonnement.
 
-[Aperçu](#-aperçu) · [Fonctionnalités](#-fonctionnalités) · [Calculs](#-les-calculs) · [Installation](#-installation) · [Architecture](#-architecture)
+[Aperçu](#-aperçu) · [Fonctionnalités](#-fonctionnalités) · [Calculs](#-les-calculs) · [Télécharger](#-télécharger-lapp) · [Architecture](#-architecture)
 
 </div>
 
@@ -77,12 +77,31 @@ Les résultats sont **identiques à ceux de la version iPhone**, comparés sur 6
 > L'app ne propose jamais de manger moins que ses besoins à une personne mineure ou déjà mince (IMC sous 18,5).
 > Ces valeurs sont des estimations : elles ne remplacent pas l'avis d'un médecin ou d'un diététicien.
 
-## 🚀 Installation
+## 📥 Télécharger l'app
+
+<div align="center">
+
+[![Télécharger l'APK](https://img.shields.io/badge/T%C3%A9l%C3%A9charger-APK%202.0.0-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/ProctHeath/fitplan-studio-android/releases/download/v2.0.0/FitPlanStudio-2.0.0.apk)
+
+</div>
+
+1. Sur ton téléphone Android, touche le bouton ci-dessus.
+2. Ouvre le fichier téléchargé.
+3. Si Android le demande, autorise ton navigateur à **installer des applis inconnues**, puis reviens en arrière.
+4. Touche **Installer**.
+
+Il faut Android 7 ou plus récent et un processeur 64 bits (arm64), ce qui est le cas de presque tous les téléphones récents. Toutes les versions sont dans les [Releases](https://github.com/ProctHeath/fitplan-studio-android/releases).
+
+> [!NOTE]
+> L'app n'est pas sur le Play Store : Android peut afficher un avertissement, c'est normal pour un APK installé à la main.
+> Pour vérifier le fichier, compare son empreinte SHA-256 à celle indiquée dans la Release.
+
+## 🚀 Compiler le projet
 
 **Il faut** Flutter 3.38 ou plus récent et le SDK Android, puis un émulateur ou un téléphone sous Android 7 ou plus récent.
 
 ```bash
-git clone git@github.com:ProctHeath/fitplan-studio-android.git
+git clone https://github.com/ProctHeath/fitplan-studio-android.git
 cd fitplan-studio-android
 flutter pub get
 flutter run
