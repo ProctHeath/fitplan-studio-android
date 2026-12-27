@@ -81,7 +81,7 @@ Les résultats sont **identiques à ceux de la version iPhone**, comparés sur 6
 
 <div align="center">
 
-[![Télécharger l'APK](https://img.shields.io/badge/T%C3%A9l%C3%A9charger-APK%202.0.0-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/ProctHeath/fitplan-studio-android/releases/download/v2.0.0/FitPlanStudio-2.0.0.apk)
+[![Télécharger l'APK](https://img.shields.io/badge/T%C3%A9l%C3%A9charger-APK%202.0.0-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/ProctHeath/fitplan-studio-android/raw/main/apk/FitPlanStudio-2.0.0.apk)
 
 </div>
 
@@ -90,11 +90,11 @@ Les résultats sont **identiques à ceux de la version iPhone**, comparés sur 6
 3. Si Android le demande, autorise ton navigateur à **installer des applis inconnues**, puis reviens en arrière.
 4. Touche **Installer**.
 
-Il faut Android 7 ou plus récent et un processeur 64 bits (arm64), ce qui est le cas de presque tous les téléphones récents. Toutes les versions sont dans les [Releases](https://github.com/ProctHeath/fitplan-studio-android/releases).
+Il faut Android 7 ou plus récent et un processeur 64 bits (arm64), ce qui est le cas de presque tous les téléphones récents. Le fichier est aussi dans le dossier [`apk`](apk).
 
 > [!NOTE]
 > L'app n'est pas sur le Play Store : Android peut afficher un avertissement, c'est normal pour un APK installé à la main.
-> Pour vérifier le fichier, compare son empreinte SHA-256 à celle indiquée dans la Release.
+> Empreinte SHA-256 du fichier, pour le vérifier : `9cdc4918cfaeeeb5892673c63c3b3e9da19568dfc4d6827a41e936b534cc0a92`
 
 ## 🚀 Compiler le projet
 
