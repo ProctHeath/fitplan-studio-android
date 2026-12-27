@@ -90,7 +90,7 @@ Les résultats sont **identiques à ceux de la version iPhone**, comparés sur 6
 3. Si Android le demande, autorise ton navigateur à **installer des applis inconnues**, puis reviens en arrière.
 4. Touche **Installer**.
 
-Il faut Android 7 ou plus récent et un processeur 64 bits (arm64), ce qui est le cas de presque tous les téléphones récents. Le fichier est aussi dans le dossier [`apk`](apk).
+Il faut Android 7 ou plus récent et un processeur 64 bits (arm64), ce qui est le cas de presque tous les téléphones récents. Le fichier est aussi dans les [Releases](https://github.com/ProctHeath/fitplan-studio-android/releases) et dans le dossier [`apk`](apk).
 
 > [!NOTE]
 > L'app n'est pas sur le Play Store : Android peut afficher un avertissement, c'est normal pour un APK installé à la main.

@@ -21,6 +21,7 @@
 ## Commandes
 - Tests : `flutter test` (calculs, reprise des données, parcours complet de l'app)
 - APK : `flutter build apk --release --split-per-abi`
+- Release : mettre l'APK arm64 dans `apk/FitPlanStudio-X.Y.Z.apk`, puis envoyer l'étiquette annotée `vX.Y.Z`. Son message devient le texte de la release (`.github/workflows/release.yml`)
 - Les variantes debug et profile s'installent à côté de la vraie app (suffixe `.debug`)
 
 ## Known Issues
