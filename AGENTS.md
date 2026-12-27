@@ -1,0 +1,26 @@
+## Goal
+- FitPlan Studio pour Android (Flutter) : même design, mêmes fonctions et mêmes calculs que la version iOS (`../fitplan_studio_ios`), avec les composants Material 3 d'origine à la place du Liquid Glass
+
+## Constraints & Preferences
+- Interface en français, tutoiement, thème sombre. Palette partagée avec iOS dans `lib/ui/theme.dart`
+- Identifiant `com.fitplan.studio`, à ne pas changer : il permet de mettre à jour l'app 1.x sans perte de données
+- L'ancien projet (`~/fitplan_studio_2`) n'est plus utilisé
+
+## Architecture
+- `lib/logic` : modèles, formules, données, sans aucun écran. `Store` est la seule source de données ; ses valeurs dérivées sont recalculées quand les données changent
+- `lib/ui` : un fichier par écran, composants communs dans `components.dart`
+- `Storage` : un fichier JSON par type de données
+- `Store._importLegacy` : reprend une seule fois les données de l'app 1.x, sans ses séances et repas de démonstration
+
+## Règles
+- Toute modification d'une formule, d'un aliment ou d'un programme doit être faite aussi côté iOS. Les règles de calcul sont décrites dans l'`AGENTS.md` de la version iOS
+- Un champ ajouté à un modèle sauvegardé doit être facultatif à la lecture
+- Icône : tracés identiques à iOS dans `res/drawable/ic_launcher_*.xml` (fond, premier plan, monochrome)
+
+## Commandes
+- Tests : `flutter test` (calculs, reprise des données, parcours complet de l'app)
+- APK : `flutter build apk --release --split-per-abi`
+- Les variantes debug et profile s'installent à côté de la vraie app (suffixe `.debug`)
+
+## Known Issues
+- La version release est signée avec la clé de débogage de ce Mac, comme l'app 1.x. Une vraie clé est nécessaire pour le Play Store

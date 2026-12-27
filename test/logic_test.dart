@@ -1,0 +1,308 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:fitplan_studio/logic/common_foods.dart';
+import 'package:fitplan_studio/logic/food.dart';
+import 'package:fitplan_studio/logic/open_food_facts.dart';
+import 'package:fitplan_studio/logic/profile.dart';
+import 'package:fitplan_studio/logic/program_library.dart';
+import 'package:fitplan_studio/logic/stats.dart';
+import 'package:fitplan_studio/logic/storage.dart';
+import 'package:fitplan_studio/logic/store.dart';
+import 'package:fitplan_studio/logic/workout.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+UserProfile person({
+  Gender gender = Gender.homme,
+  Goal goal = Goal.general,
+  int age = 30,
+  double weight = 70,
+  double height = 175,
+  int days = 3,
+  bool equipment = true,
+  Level level = Level.intermediate,
+}) => UserProfile(
+  firstName: 'Test',
+  age: age,
+  weight: weight,
+  height: height,
+  gender: gender,
+  goal: goal,
+  activity: DailyActivity.sedentary,
+  daysPerWeek: days,
+  hasEquipment: equipment,
+  level: level,
+);
+
+WorkoutSession session(DateTime date) => WorkoutSession(
+  id: newId(),
+  date: date,
+  programId: 'prog_beginner',
+  programName: 'Programme Débutant',
+  completedExercises: 1,
+  totalExercises: 6,
+  caloriesBurned: 100,
+  durationMinutes: 30,
+);
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final now = DateTime(2026, 12, 24, 15); // jeudi
+
+  group('Besoins', () {
+    test('métabolisme de base et dépense', () {
+      expect(Energy.basalRate(gender: Gender.homme, weight: 70, height: 175, age: 30), 1648.75);
+      expect(Energy.basalRate(gender: Gender.femme, weight: 60, height: 165, age: 25), 1345.25);
+      expect(Energy.burned(met: 8, weight: 70, minutes: 45), closeTo(441, 0.01));
+    });
+
+    test('maintien et objectif', () {
+      expect(NutritionPlan(person()).maintenance, 2438);
+      expect(NutritionPlan(person()).target.calories, 2440);
+      final woman = NutritionPlan(
+        person(gender: Gender.femme, goal: Goal.weightLoss, age: 25, weight: 62.5, height: 165, level: Level.beginner),
+      );
+      expect((woman.basal, woman.maintenance, woman.target.calories), (1370, 1958, 1570));
+      expect((woman.target.protein, woman.target.carbs, woman.target.fat), (113, 163, 52));
+    });
+
+    test('pas de déficit pour un mineur ou une personne mince', () {
+      expect(NutritionPlan(person(goal: Goal.weightLoss, age: 16)).deficitWithheld, isTrue);
+      expect(NutritionPlan(person(goal: Goal.weightLoss, weight: 48)).deficitWithheld, isTrue);
+      expect(NutritionPlan(person(goal: Goal.weightLoss)).deficitWithheld, isFalse);
+    });
+
+    test('les macros redonnent les calories', () {
+      for (final gender in Gender.values) {
+        for (final goal in Goal.values) {
+          for (var weight = 30.0; weight <= 300; weight += 15) {
+            for (var height = 100.0; height <= 230; height += 13) {
+              for (final age in [12, 18, 40, 100]) {
+                final t = NutritionPlan(
+                  person(gender: gender, goal: goal, weight: weight, height: height, age: age),
+                ).target;
+                if (t.calories <= 0) continue;
+                expect(t.protein * 4 + t.carbs * 4 + t.fat * 9, closeTo(t.calories, 8));
+                expect(t.carbs, greaterThanOrEqualTo(0));
+              }
+            }
+          }
+        }
+      }
+    });
+
+    test('programme conseillé', () {
+      expect(ProgramLibrary.recommended(person(level: Level.beginner)).id, 'prog_beginner');
+      expect(ProgramLibrary.recommended(person(goal: Goal.muscleGain, equipment: false)).id, 'prog_beginner');
+      expect(ProgramLibrary.recommended(person(goal: Goal.muscleGain)).id, 'prog_muscle');
+      expect(
+        ProgramLibrary.suggestions(person(goal: Goal.muscleGain, equipment: false)).any((s) => s.needsEquipment),
+        isFalse,
+      );
+    });
+  });
+
+  group('Aliments', () {
+    test('valeurs cohérentes (4/4/9)', () {
+      for (final f in CommonFoods.all) {
+        final n = f.per100g;
+        final tolerance = n.calories * 0.13 < 12 ? 12.0 : n.calories * 0.13;
+        expect(n.protein * 4 + n.carbs * 4 + n.fat * 9, closeTo(n.calories, tolerance), reason: f.name);
+      }
+      expect(CommonFoods.all.map((f) => f.id).toSet().length, CommonFoods.all.length);
+    });
+
+    test('recherche sans accents', () {
+      expect(CommonFoods.matching('epinards').single.name, 'Épinards cuits');
+      expect(CommonFoods.matching('oeuf').length, 2);
+      expect(CommonFoods.matching('blanc de poulet').single.item(150).nutrients.calories.round(), 248);
+    });
+  });
+
+  group('Open Food Facts', () {
+    Map<String, dynamic> product(Map<String, dynamic> nutriments, {Object? brands}) => {
+      'code': '1',
+      'product_name': 'Produit',
+      'brands': brands,
+      'nutriments': nutriments,
+    };
+    final complete = {'energy-kcal_100g': 57, 'proteins_100g': '9.5', 'carbohydrates_100g': 3.6, 'fat_100g': 0.5};
+
+    test('lit les fiches complètes, écarte les autres', () {
+      final food = OpenFoodFacts.parseProduct(product(complete, brands: ['xx:danone']))!;
+      expect((food.brand, food.per100g.protein), ('Danone', 9.5));
+      expect(OpenFoodFacts.parseProduct(product(complete, brands: 'Ferrero, Nutella'))!.brand, 'Ferrero');
+      expect(OpenFoodFacts.parseProduct(product({...complete}..remove('fat_100g'))), isNull);
+      expect(OpenFoodFacts.parseProduct(product({...complete, 'energy-kcal_100g': 5000})), isNull);
+      expect(OpenFoodFacts.parseProduct(product({...complete, 'fat_100g': -1})), isNull);
+      expect(OpenFoodFacts.parseProduct(null), isNull);
+    });
+
+    test('nettoie la recherche, reconnaît un code-barres, signale une panne', () async {
+      final urls = <Uri>[];
+      final source = OpenFoodFacts(
+        client: MockClient((request) async {
+          urls.add(request.url);
+          if (request.url.host.startsWith('world')) return http.Response('{}', 404);
+          return http.Response(
+            jsonEncode({
+              'hits': [product(complete), product(complete), <String, dynamic>{}],
+            }),
+            200,
+          );
+        }),
+      );
+      expect((await source.search('Pâtes: "bio" (x)')).length, 1);
+      expect(urls.single.queryParameters['q'], 'pâtes bio x countries:"en:france"');
+      await source.search('pâtes bio x');
+      expect(urls.length, 1, reason: 'réponse gardée en mémoire');
+      expect(await source.search('3017620422003'), isEmpty);
+      expect(urls.last.path, '/api/v2/product/3017620422003.json');
+      final broken = OpenFoodFacts(client: MockClient((_) async => http.Response('', 503)));
+      await expectLater(broken.search('skyr'), throwsA(isA<http.ClientException>()));
+    });
+  });
+
+  test('statistiques', () {
+    final stats = FitnessStats(
+      sessions: [
+        for (final d in [1, 2, 3, 10, 11, 12, 13, 14, 40, 41]) session(addDays(now, -d)),
+      ],
+      today: now,
+    );
+    expect(stats.week.first.date, DateTime(2026, 12, 21));
+    expect((stats.week.length, stats.month.length), (7, 30));
+    expect((stats.weekSummary.sessions, stats.monthSummary.sessions, stats.allTime.sessions), (3, 8, 10));
+    expect((stats.currentStreak, stats.allTime.bestStreak), (3, 5));
+    // Changement d'heure le 25 octobre 2026.
+    final dst = DateTime(2026, 10, 27);
+    expect(
+      FitnessStats(sessions: [for (var i = 0; i < 5; i++) session(addDays(dst, -i))], today: dst).allTime.bestStreak,
+      5,
+    );
+  });
+
+  group('Données', () {
+    late Directory directory;
+    setUp(() => directory = Directory.systemTemp.createTempSync('fitplan'));
+    tearDown(() => directory.deleteSync(recursive: true));
+
+    Future<SharedPreferences> oldApp() async {
+      Map<String, dynamic> food(String id, double kcal) => {
+        'id': id,
+        'name': 'A',
+        'calories': kcal,
+        'protein': 1.0,
+        'carbs': 1.0,
+        'fat': 1.0,
+        'grams': 100.0,
+      };
+      SharedPreferences.setMockInitialValues({
+        'fitplan_profile': jsonEncode({
+          'firstName': 'Ancien',
+          'age': 30,
+          'weight': 70.0,
+          'height': 175.0,
+          'goal': 'weight_loss',
+          'daysPerWeek': 3,
+          'equipment': ['bodyweight'],
+          'level': 'beginner',
+          'preferences': <String>[],
+        }),
+        'fitplan_weekly_goal': 6,
+        'fitplan_sessions': jsonEncode([session(now).toJson()..['id'] = 's1', session(now).toJson()..['id'] = 'vraie']),
+        'fitplan_meals': jsonEncode([
+          {
+            'id': 'meal_lunch_demo',
+            'type': 1,
+            'date': now.toIso8601String(),
+            'items': [food('f4', 165), food('x', 200)],
+          },
+          {
+            'id': 'meal_snack_demo',
+            'type': 3,
+            'date': now.toIso8601String(),
+            'items': [food('f8', 160)],
+          },
+        ]),
+        'fitplan_programs': jsonEncode([
+          {
+            'id': 'prog_beginner',
+            'name': 'A',
+            'description': '',
+            'category': 0,
+            'difficulty': '',
+            'exercises': [
+              {'id': 'e3', 'name': 'Planche', 'sets': 3, 'reps': 30, 'restSeconds': 45, 'isCompleted': true},
+            ],
+          },
+          {
+            'id': 'prog_custom',
+            'name': 'B',
+            'description': '',
+            'category': 5,
+            'difficulty': '',
+            'exercises': [
+              {'id': 'z', 'name': 'Perso', 'sets': 2, 'reps': 8, 'restSeconds': 30},
+            ],
+          },
+        ]),
+      });
+      return SharedPreferences.getInstance();
+    }
+
+    test("reprise de l'ancienne app sans les fausses données", () async {
+      final prefs = await oldApp();
+      final storage = Storage(directory);
+      var store = await Store.open(storage, legacy: prefs, now: now);
+      expect((store.profile!.firstName, store.weeklyGoal, store.profile!.hasEquipment), ('Ancien', 6, false));
+      expect(store.sessions.map((s) => s.id), ['vraie']);
+      expect(store.todayNutrients.calories, 200);
+      expect(store.program('prog_beginner').completedCount, 1);
+      expect(store.program('prog_beginner').exercises[2].unit, ExerciseUnit.seconds);
+      expect(store.program('prog_custom').exercises.single.name, 'Perso');
+
+      store.resetAll();
+      await storage.flush();
+      store = await Store.open(storage, legacy: prefs, now: now);
+      expect(store.profile, isNull);
+      expect(store.sessions, isEmpty);
+      expect(prefs.getString('fitplan_profile'), isNull);
+    });
+
+    test('repas, séance, relecture et changement de jour', () async {
+      final storage = Storage(directory);
+      var store = await Store.open(storage, now: now);
+      store.saveProfile(person());
+      final chicken = CommonFoods.matching('blanc de poulet').single;
+      store.addFood(MealType.lunch, chicken.item(200));
+      expect(store.todayNutrients.calories, 330);
+      final item = store.todayMeals[MealType.lunch]!.items.single;
+      store.replaceFood(MealType.lunch, item.id, item.food!.item(100));
+      expect(store.todayNutrients.calories, closeTo(165, 0.001));
+      store.setCompleted('prog_beginner', 'e1', true);
+      store.finishWorkout('prog_beginner', minutes: 30, date: now);
+      expect(store.sessions.single.caloriesBurned, 140);
+      expect(store.program('prog_beginner').completedCount, 0);
+      await storage.flush();
+
+      store = await Store.open(storage, now: now);
+      expect((store.sessions.length, store.recentFoods.single.name), (1, 'Blanc de poulet cuit'));
+      expect(store.todayNutrients.calories, closeTo(165, 0.001));
+      store.refreshDay(now: addDays(now, 1));
+      expect(store.todayMeals, isEmpty);
+    });
+
+    test('fichier illisible mis de côté', () async {
+      File('${directory.path}/sessions.json').writeAsStringSync('pas du json');
+      File('${directory.path}/meals.json').writeAsStringSync('{"a":1}');
+      final store = await Store.open(Storage(directory), now: now);
+      expect(store.sessions, isEmpty);
+      expect(File('${directory.path}/sessions-illisible.json').existsSync(), isTrue);
+      expect(File('${directory.path}/meals-illisible.json').existsSync(), isTrue);
+    });
+  });
+}

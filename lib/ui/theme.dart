@@ -1,0 +1,102 @@
+import 'package:flutter/material.dart';
+
+import '../logic/food.dart';
+import '../logic/workout.dart';
+
+/// Mêmes couleurs que la version iOS.
+abstract final class AppColors {
+  static const blue = Color(0xFF0A84FF);
+  static const card = Color(0xFF1C1C1E);
+  static const raised = Color(0xFF2C2C2E);
+  static const secondary = Color(0xFF9A9AA1);
+  static const divider = Color(0xFF38383A);
+
+  static const calories = Color(0xFFFF375F);
+  static const protein = Color(0xFF64D2FF);
+  static const carbs = Color(0xFFFFD60A);
+  static const fat = Color(0xFFBF5AF2);
+  static const workouts = Color(0xFF30D158);
+  static const burned = Color(0xFFFF9F0A);
+  static const indigo = Color(0xFF6E6BF2);
+}
+
+ThemeData buildTheme() {
+  final scheme = ColorScheme.fromSeed(seedColor: AppColors.blue, brightness: Brightness.dark).copyWith(
+    primary: AppColors.blue,
+    onPrimary: Colors.white,
+    surface: Colors.black,
+    surfaceContainerLowest: Colors.black,
+    surfaceContainerLow: AppColors.card,
+    surfaceContainer: AppColors.card,
+    surfaceContainerHigh: AppColors.raised,
+    surfaceContainerHighest: AppColors.raised,
+    onSurface: Colors.white,
+    onSurfaceVariant: AppColors.secondary,
+    outlineVariant: AppColors.divider,
+  );
+  return ThemeData(
+    colorScheme: scheme,
+    scaffoldBackgroundColor: Colors.black,
+    dividerTheme: const DividerThemeData(color: AppColors.divider, thickness: 0.6, space: 0.6),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        minimumSize: const Size(64, 56),
+        textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+      ),
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: AppColors.raised,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+    ),
+    navigationBarTheme: NavigationBarThemeData(
+      indicatorColor: AppColors.blue.withValues(alpha: 0.22),
+      iconTheme: WidgetStateProperty.resolveWith(
+        (states) => IconThemeData(color: states.contains(WidgetState.selected) ? AppColors.blue : Colors.white),
+      ),
+      labelTextStyle: WidgetStateProperty.resolveWith(
+        (states) => TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w500,
+          color: states.contains(WidgetState.selected) ? AppColors.blue : Colors.white,
+        ),
+      ),
+    ),
+    listTileTheme: const ListTileThemeData(contentPadding: EdgeInsets.symmetric(horizontal: 18)),
+  );
+}
+
+extension CategoryStyle on ProgramCategory {
+  IconData get icon => switch (this) {
+    ProgramCategory.beginner => Icons.directions_walk,
+    ProgramCategory.weightLoss => Icons.local_fire_department,
+    ProgramCategory.muscleGain => Icons.fitness_center,
+    ProgramCategory.cardio => Icons.directions_run,
+    ProgramCategory.fullBody => Icons.sports_gymnastics,
+    ProgramCategory.custom => Icons.tune,
+  };
+
+  Color get color => switch (this) {
+    ProgramCategory.beginner => AppColors.workouts,
+    ProgramCategory.weightLoss => AppColors.burned,
+    ProgramCategory.muscleGain => AppColors.indigo,
+    ProgramCategory.cardio => AppColors.calories,
+    ProgramCategory.fullBody => AppColors.blue,
+    ProgramCategory.custom => const Color(0xFF8E8E93),
+  };
+}
+
+extension MealStyle on MealType {
+  IconData get icon => switch (this) {
+    MealType.breakfast => Icons.wb_twilight,
+    MealType.lunch => Icons.wb_sunny,
+    MealType.dinner => Icons.nightlight_round,
+    MealType.snack => Icons.eco,
+  };
+
+  Color get color => switch (this) {
+    MealType.breakfast => AppColors.burned,
+    MealType.lunch => AppColors.carbs,
+    MealType.dinner => AppColors.indigo,
+    MealType.snack => AppColors.workouts,
+  };
+}

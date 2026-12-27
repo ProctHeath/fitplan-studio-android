@@ -1,0 +1,14 @@
+.DS_Store
+.dart_tool/
+.idea/
+*.iml
+.flutter-plugins*
+build/
+android/.gradle/
+android/.kotlin/
+android/app/.cxx/
+android/local.properties
+android/key.properties
+*.jks
+*.keystore
+GeneratedPluginRegistrant.java
