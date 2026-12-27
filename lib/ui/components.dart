@@ -4,9 +4,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart' hide TextDirection;
+import 'package:provider/provider.dart';
 
-import '../logic/program_library.dart';
 import '../logic/stats.dart';
+import '../logic/store.dart';
 import '../logic/workout.dart';
 import 'theme.dart';
 
@@ -115,11 +116,12 @@ class AppCard extends StatelessWidget {
 
 /// Groupe de lignes dans une carte, avec titre et note facultatifs.
 class Section extends StatelessWidget {
-  const Section({super.key, this.title, this.header, this.footer, required this.children});
+  const Section({super.key, this.title, this.header, this.footer, this.spacing = 20, required this.children});
 
   final String? title;
   final Widget? header;
   final String? footer;
+  final double spacing;
   final List<Widget> children;
 
   @override
@@ -155,7 +157,7 @@ class Section extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
           child: Text(footer!, style: const TextStyle(color: AppColors.secondary, fontSize: 13)),
         ),
-      const SizedBox(height: 20),
+      SizedBox(height: spacing),
     ],
   );
 }
@@ -314,14 +316,14 @@ class SessionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final category =
-        ProgramLibrary.all.where((p) => p.id == session.programId).firstOrNull?.category ?? ProgramCategory.custom;
+    // Une séance supprimée depuis reprend l'apparence par défaut.
+    final style = context.read<Store>().program(session.programId)?.style ?? const ProgramStyle();
     return MergeSemantics(
       child: Padding(
         padding: padding,
         child: Row(
           children: [
-            IconTile(icon: category.icon, color: category.color, size: 38),
+            IconTile(icon: style.iconData, color: style.color, size: 38),
             const SizedBox(width: 12),
             Expanded(
               child: Column(

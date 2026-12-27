@@ -3,9 +3,10 @@ import 'workout.dart';
 
 /// Programmes intégrés et conseils selon le profil.
 abstract final class ProgramLibrary {
-  static const customId = 'prog_custom';
+  /// Identifiant du programme personnel unique des anciennes versions.
+  static const oldCustomId = 'prog_custom';
 
-  static const all = [beginner, weightLoss, muscleGain, cardio, fullBody, custom];
+  static const all = [beginner, weightLoss, muscleGain, cardio, fullBody];
 
   /// Programmes qui demandent des poids ou une barre.
   static bool requiresEquipment(WorkoutProgram p) => p.id == muscleGain.id || p.id == fullBody.id;
@@ -228,14 +229,20 @@ abstract final class ProgramLibrary {
     durationMinutes: 55,
   );
 
-  static const custom = WorkoutProgram(
-    id: customId,
-    name: 'Mon programme',
-    description: 'Compose ta propre séance.',
+  static WorkoutProgram custom({
+    required String id,
+    required String name,
+    ProgramStyle style = const ProgramStyle(),
+    List<Exercise> exercises = const [],
+  }) => WorkoutProgram(
+    id: id,
+    name: name,
+    description: 'Ta séance, avec tes exercices.',
     category: ProgramCategory.custom,
     difficulty: 'Libre',
-    exercises: [],
+    exercises: exercises,
     durationMinutes: 0,
     isCustom: true,
+    customStyle: style,
   );
 }

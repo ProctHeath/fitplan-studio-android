@@ -65,24 +65,85 @@ ThemeData buildTheme() {
   );
 }
 
-extension CategoryStyle on ProgramCategory {
-  IconData get icon => switch (this) {
-    ProgramCategory.beginner => Icons.directions_walk,
-    ProgramCategory.weightLoss => Icons.local_fire_department,
-    ProgramCategory.muscleGain => Icons.fitness_center,
-    ProgramCategory.cardio => Icons.directions_run,
-    ProgramCategory.fullBody => Icons.sports_gymnastics,
-    ProgramCategory.custom => Icons.tune,
+extension TintStyle on ProgramTint {
+  Color get color => switch (this) {
+    ProgramTint.teal => const Color(0xFF0094A8),
+    ProgramTint.blue => AppColors.blue,
+    ProgramTint.indigo => AppColors.indigo,
+    ProgramTint.purple => AppColors.fat,
+    ProgramTint.pink => AppColors.calories,
+    ProgramTint.red => const Color(0xFFC72929),
+    ProgramTint.orange => AppColors.burned,
+    ProgramTint.green => AppColors.workouts,
+    ProgramTint.brown => const Color(0xFFAC8E68),
+    ProgramTint.gray => const Color(0xFF8E8E93),
   };
 
-  Color get color => switch (this) {
-    ProgramCategory.beginner => AppColors.workouts,
-    ProgramCategory.weightLoss => AppColors.burned,
-    ProgramCategory.muscleGain => AppColors.indigo,
-    ProgramCategory.cardio => AppColors.calories,
-    ProgramCategory.fullBody => AppColors.blue,
-    ProgramCategory.custom => const Color(0xFF8E8E93),
+  String get label => switch (this) {
+    ProgramTint.teal => 'Turquoise',
+    ProgramTint.blue => 'Bleu',
+    ProgramTint.indigo => 'Indigo',
+    ProgramTint.purple => 'Violet',
+    ProgramTint.pink => 'Rose',
+    ProgramTint.red => 'Rouge',
+    ProgramTint.orange => 'Orange',
+    ProgramTint.green => 'Vert',
+    ProgramTint.brown => 'Marron',
+    ProgramTint.gray => 'Gris',
   };
+}
+
+extension IconStyle on ProgramIcon {
+  IconData get data => switch (this) {
+    ProgramIcon.sliders => Icons.tune,
+    ProgramIcon.dumbbell => Icons.fitness_center,
+    ProgramIcon.strength => Icons.sports_gymnastics,
+    ProgramIcon.core => Icons.accessibility_new,
+    ProgramIcon.yoga => Icons.self_improvement,
+    ProgramIcon.run => Icons.directions_run,
+    ProgramIcon.walk => Icons.directions_walk,
+    ProgramIcon.bike => Icons.directions_bike,
+    ProgramIcon.swim => Icons.pool,
+    ProgramIcon.stairs => Icons.stairs,
+    ProgramIcon.boxing => Icons.sports_mma,
+    ProgramIcon.flame => Icons.local_fire_department,
+    ProgramIcon.bolt => Icons.bolt,
+    ProgramIcon.heart => Icons.favorite,
+    ProgramIcon.star => Icons.star,
+    ProgramIcon.trophy => Icons.emoji_events,
+    ProgramIcon.mountain => Icons.terrain,
+    ProgramIcon.timer => Icons.timer,
+    ProgramIcon.up => Icons.arrow_upward,
+    ProgramIcon.down => Icons.arrow_downward,
+  };
+
+  String get label => switch (this) {
+    ProgramIcon.sliders => 'Réglages',
+    ProgramIcon.dumbbell => 'Haltère',
+    ProgramIcon.strength => 'Renforcement',
+    ProgramIcon.core => 'Abdos',
+    ProgramIcon.yoga => 'Yoga',
+    ProgramIcon.run => 'Course',
+    ProgramIcon.walk => 'Marche',
+    ProgramIcon.bike => 'Vélo',
+    ProgramIcon.swim => 'Natation',
+    ProgramIcon.stairs => 'Escaliers',
+    ProgramIcon.boxing => 'Boxe',
+    ProgramIcon.flame => 'Flamme',
+    ProgramIcon.bolt => 'Éclair',
+    ProgramIcon.heart => 'Cœur',
+    ProgramIcon.star => 'Étoile',
+    ProgramIcon.trophy => 'Trophée',
+    ProgramIcon.mountain => 'Montagne',
+    ProgramIcon.timer => 'Chrono',
+    ProgramIcon.up => 'Flèche vers le haut',
+    ProgramIcon.down => 'Flèche vers le bas',
+  };
+}
+
+extension ProgramStyleColors on ProgramStyle {
+  IconData get iconData => icon.data;
+  Color get color => tint.color;
 }
 
 extension MealStyle on MealType {

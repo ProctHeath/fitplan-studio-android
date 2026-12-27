@@ -18,7 +18,7 @@ class Exercise {
     required this.reps,
     this.unit = ExerciseUnit.reps,
     required this.restSeconds,
-    this.isCompleted = false,
+    this.completedSets = 0,
     this.notes,
   });
 
@@ -30,8 +30,10 @@ class Exercise {
   final int reps;
   final ExerciseUnit unit;
   final int restSeconds;
-  final bool isCompleted;
+  final int completedSets;
   final String? notes;
+
+  bool get isCompleted => completedSets >= sets;
 
   /// Durée d'effort d'une série, ou `null` pour un exercice compté en répétitions.
   int? get workSeconds => switch (unit) {
@@ -54,17 +56,18 @@ class Exercise {
   /// Estimation effort + repos, à 3 s par répétition.
   int get estimatedSeconds => sets * (workSeconds ?? reps * 3) + (sets > 1 ? sets - 1 : 0) * restSeconds;
 
-  Exercise completed(bool value) => Exercise(
+  Exercise withCompletedSets(int count) => Exercise(
     id: id,
     name: name,
     sets: sets,
     reps: reps,
     unit: unit,
     restSeconds: restSeconds,
-    isCompleted: value,
+    completedSets: count.clamp(0, sets),
     notes: notes,
   );
 
+  /// Les anciennes versions cochaient l'exercice entier (`isCompleted`).
   factory Exercise.fromJson(Map<String, dynamic> json) => Exercise(
     id: json['id'] as String,
     name: json['name'] as String,
@@ -72,7 +75,10 @@ class Exercise {
     reps: json['reps'] as int,
     unit: ExerciseUnit.values.asNameMap()[json['unit']] ?? ExerciseUnit.reps,
     restSeconds: json['restSeconds'] as int,
-    isCompleted: json['isCompleted'] as bool? ?? false,
+    completedSets: (json['completedSets'] as int? ?? (json['isCompleted'] == true ? json['sets'] as int : 0)).clamp(
+      0,
+      json['sets'] as int,
+    ),
     notes: json['notes'] as String?,
   );
 
@@ -83,7 +89,7 @@ class Exercise {
     'reps': reps,
     'unit': unit.name,
     'restSeconds': restSeconds,
-    'isCompleted': isCompleted,
+    'completedSets': completedSets,
     if (notes != null) 'notes': notes,
   };
 }
@@ -99,6 +105,66 @@ enum ProgramCategory {
 
   const ProgramCategory(this.met);
   final double met;
+
+  ProgramStyle get style => switch (this) {
+    beginner => const ProgramStyle(icon: ProgramIcon.walk, tint: ProgramTint.green),
+    weightLoss => const ProgramStyle(icon: ProgramIcon.flame, tint: ProgramTint.orange),
+    muscleGain => const ProgramStyle(icon: ProgramIcon.dumbbell, tint: ProgramTint.indigo),
+    cardio => const ProgramStyle(icon: ProgramIcon.run, tint: ProgramTint.pink),
+    fullBody => const ProgramStyle(icon: ProgramIcon.strength, tint: ProgramTint.blue),
+    custom => const ProgramStyle(),
+  };
+}
+
+/// Couleurs proposées. Les noms sont enregistrés, et identiques dans la version iOS.
+enum ProgramTint { teal, blue, indigo, purple, pink, red, orange, green, brown, gray }
+
+/// Icônes proposées. Les noms sont enregistrés, et identiques dans la version iOS.
+enum ProgramIcon {
+  sliders,
+  dumbbell,
+  strength,
+  core,
+  yoga,
+  run,
+  walk,
+  bike,
+  swim,
+  stairs,
+  boxing,
+  flame,
+  bolt,
+  heart,
+  star,
+  trophy,
+  mountain,
+  timer,
+  up,
+  down,
+}
+
+class ProgramStyle {
+  const ProgramStyle({this.icon = ProgramIcon.sliders, this.tint = ProgramTint.teal});
+
+  final ProgramIcon icon;
+  final ProgramTint tint;
+
+  /// Un choix inconnu reprend l'apparence par défaut au lieu de rendre la sauvegarde illisible.
+  factory ProgramStyle.fromJson(Object? json) {
+    final map = json is Map ? json : const {};
+    return ProgramStyle(
+      icon: ProgramIcon.values.asNameMap()[map['icon']] ?? ProgramIcon.sliders,
+      tint: ProgramTint.values.asNameMap()[map['tint']] ?? ProgramTint.teal,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {'icon': icon.name, 'tint': tint.name};
+
+  @override
+  bool operator ==(Object other) => other is ProgramStyle && other.icon == icon && other.tint == tint;
+
+  @override
+  int get hashCode => Object.hash(icon, tint);
 }
 
 class WorkoutProgram {
@@ -111,6 +177,7 @@ class WorkoutProgram {
     required this.exercises,
     required this.durationMinutes,
     this.isCustom = false,
+    this.customStyle,
   });
 
   final String id;
@@ -122,11 +189,30 @@ class WorkoutProgram {
   final int durationMinutes;
   final bool isCustom;
 
+  /// Icône et couleur choisies pour une séance personnelle.
+  final ProgramStyle? customStyle;
+
+  ProgramStyle get style => customStyle ?? category.style;
+
   int get completedCount => exercises.where((e) => e.isCompleted).length;
 
-  double get completionRate => exercises.isEmpty ? 0 : completedCount / exercises.length;
+  int get completedSets => exercises.fold(0, (sum, e) => sum + e.completedSets);
 
-  /// Un programme personnalisé dure ce que durent ses exercices.
+  int get totalSets => exercises.fold(0, (sum, e) => sum + e.sets);
+
+  /// Avancement compté en séries.
+  double get completionRate => totalSets == 0 ? 0 : completedSets / totalSets;
+
+  Exercise? exercise(String? id) => exercises.where((e) => e.id == id).firstOrNull;
+
+  /// L'exercice à faire : celui en cours s'il lui reste des séries, sinon le prochain inachevé.
+  Exercise? nextExercise(String? from) {
+    final found = exercises.indexWhere((e) => e.id == from);
+    final start = found < 0 ? 0 : found;
+    return exercises.skip(start).followedBy(exercises.take(start)).where((e) => !e.isCompleted).firstOrNull;
+  }
+
+  /// Une séance personnelle dure ce que durent ses exercices.
   int get plannedMinutes {
     if (!isCustom) return durationMinutes;
     if (exercises.isEmpty) return 0;
@@ -138,15 +224,16 @@ class WorkoutProgram {
   int calories({required double weight, required int minutes}) =>
       Energy.burned(met: category.met, weight: weight, minutes: minutes.toDouble()).round();
 
-  WorkoutProgram withExercises(List<Exercise> exercises) => WorkoutProgram(
+  WorkoutProgram copyWith({String? name, ProgramStyle? style, List<Exercise>? exercises}) => WorkoutProgram(
     id: id,
-    name: name,
+    name: name ?? this.name,
     description: description,
     category: category,
     difficulty: difficulty,
-    exercises: exercises,
+    exercises: exercises ?? this.exercises,
     durationMinutes: durationMinutes,
     isCustom: isCustom,
+    customStyle: style ?? customStyle,
   );
 }
 
@@ -192,6 +279,50 @@ class WorkoutSession {
     'caloriesBurned': caloriesBurned,
     'durationMinutes': durationMinutes,
   };
+}
+
+enum WorkoutPhase { ready, work, rest }
+
+/// Séance en cours : l'exercice à faire et le décompte éventuel.
+/// Les décomptes sont calés sur l'horloge : ils restent justes si l'app passe en arrière-plan.
+class ActiveWorkout {
+  const ActiveWorkout({
+    required this.programId,
+    required this.startedAt,
+    this.exerciseId,
+    this.phase = WorkoutPhase.ready,
+    this.endsAt,
+    this.seconds = 0,
+  });
+
+  final String programId;
+  final DateTime startedAt;
+  final String? exerciseId;
+  final WorkoutPhase phase;
+
+  /// Fin et durée totale du décompte ; `null` quand rien ne tourne.
+  final DateTime? endsAt;
+  final int seconds;
+
+  ActiveWorkout on(String? exerciseId) => ActiveWorkout(
+    programId: programId,
+    startedAt: startedAt,
+    exerciseId: exerciseId,
+    phase: phase,
+    endsAt: endsAt,
+    seconds: seconds,
+  );
+
+  ActiveWorkout ready() => ActiveWorkout(programId: programId, startedAt: startedAt, exerciseId: exerciseId);
+
+  ActiveWorkout counting(WorkoutPhase phase, {required DateTime endsAt, required int seconds}) => ActiveWorkout(
+    programId: programId,
+    startedAt: startedAt,
+    exerciseId: exerciseId,
+    phase: phase,
+    endsAt: endsAt,
+    seconds: seconds,
+  );
 }
 
 class ExerciseSuggestion {

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:fitplan_studio/logic/open_food_facts.dart';
 import 'package:fitplan_studio/logic/storage.dart';
 import 'package:fitplan_studio/logic/store.dart';
+import 'package:fitplan_studio/logic/workout.dart';
 import 'package:fitplan_studio/main.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -93,27 +94,64 @@ void main() {
     expect(store.todayNutrients.calories, 142.5);
     expect(find.text('Yoplait · 250 g'), findsOneWidget);
 
-    // Séance : la planche s'enchaîne seule, série puis repos
+    // Séance : chaque série validée lance le repos
     await tap(find.text('Programmes'));
     await tap(find.text('Programme Débutant').hitTestable());
-    await tap(find.byTooltip('Chrono Planche'));
-    await tap(find.text('Commencer'));
-    expect(find.text('Série terminée'), findsOneWidget);
+    await tap(find.text('Commencer la séance'));
+    Future<void> press(String label) async {
+      await tester.tap(find.text(label));
+      await tester.pump(const Duration(seconds: 1));
+    }
+
     for (var set = 1; set <= 3; set++) {
       expect(find.text('Série $set sur 3'), findsOneWidget);
-      await tester.tap(find.text('Série terminée'));
-      await tester.pump(const Duration(seconds: 1));
-      if (set < 3) {
-        await tester.tap(find.text('Passer le repos'));
-        await tester.pump(const Duration(seconds: 1));
-      }
+      await press('Série terminée');
+      expect(find.text('Repos'), findsOneWidget);
+      await press('Passer le repos');
     }
-    expect(find.text('Exercice terminé'), findsOneWidget);
-    await tap(find.text('OK'));
-    expect(store.program('prog_beginner').completedCount, 1);
-    await tap(find.text('Terminer la séance'));
+    await tap(find.text('Planche'));
+    await press('Lancer le chrono');
+    await press('Série terminée');
+    expect(find.text('Ensuite : série 2 sur 3'), findsOneWidget);
+    await press('Passer le repos');
+    expect(find.text('Série 2 sur 3'), findsOneWidget);
+    await press('Série terminée');
+    expect(store.program('prog_beginner')!.completedSets, 5);
+    await press('Terminer');
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('Enregistrer'));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(store.sessions.single.durationMinutes, 8);
+
+    // Deux séances personnelles
+    for (final name in ['Push', 'Pull']) {
+      await tap(find.text('Créer une séance'));
+      await tester.enterText(find.byType(TextField), name);
+      await tester.pumpAndSettle();
+      if (name == 'Pull') {
+        await tap(find.bySemanticsLabel('Violet'));
+        await tap(find.bySemanticsLabel('Éclair'));
+      }
+      await tap(find.text('Créer'));
+      await tap(find.byTooltip('Ajouter Burpees'));
+      expect(find.text('Commencer la séance'), findsOneWidget);
+      await tap(find.byTooltip('Retour'));
+    }
+    expect(store.customPrograms.map((p) => p.name), ['Push', 'Pull']);
+    expect(store.customPrograms.last.style, const ProgramStyle(icon: ProgramIcon.bolt, tint: ProgramTint.purple));
+    await tap(find.text('Pull'));
+    await tap(find.byTooltip('Options'));
+    await tap(find.text('Modifier'));
+    await tester.enterText(find.byType(TextField), 'Dos');
+    await tap(find.bySemanticsLabel('Vert'));
     await tap(find.text('Enregistrer'));
-    expect(store.sessions.single.durationMinutes, 5);
+    expect(find.text('Dos'), findsOneWidget);
+    expect(store.customPrograms.last.style, const ProgramStyle(icon: ProgramIcon.bolt, tint: ProgramTint.green));
+    await tap(find.byTooltip('Options'));
+    await tap(find.text('Supprimer'));
+    await tap(find.text('Supprimer'));
+    expect(store.customPrograms.single.name, 'Push');
 
     // Suppression par balayage
     await tap(find.text('Nutrition'));

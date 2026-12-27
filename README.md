@@ -26,7 +26,7 @@ Sans compte, sans pub, sans abonnement.
 <tr>
 <td align="center" width="20%"><img src="docs/resume.png" width="100%" alt="Résumé du jour avec les anneaux"><br><sub><b>Résumé</b></sub></td>
 <td align="center" width="20%"><img src="docs/programmes.png" width="100%" alt="Liste des programmes"><br><sub><b>Programmes</b></sub></td>
-<td align="center" width="20%"><img src="docs/chrono.png" width="100%" alt="Chrono d'un exercice"><br><sub><b>Chrono</b></sub></td>
+<td align="center" width="20%"><img src="docs/chrono.png" width="100%" alt="Séance en cours, repos lancé"><br><sub><b>Séance</b></sub></td>
 <td align="center" width="20%"><img src="docs/nutrition.png" width="100%" alt="Repas de la journée"><br><sub><b>Nutrition</b></sub></td>
 <td align="center" width="20%"><img src="docs/progres.png" width="100%" alt="Graphiques sur 30 jours"><br><sub><b>Progrès</b></sub></td>
 </tr>
@@ -38,8 +38,8 @@ Sans compte, sans pub, sans abonnement.
 
 | | |
 |---|---|
-| 🏋️ **Entraînement** | 5 programmes prêts à l'emploi et un sur mesure. L'app conseille le bon selon ton niveau, ton objectif et ton matériel. |
-| ⏱️ **Chrono guidé** | Les séries et les repos s'enchaînent seuls, et l'écran reste allumé pendant l'exercice. |
+| 🏋️ **Entraînement** | 5 programmes prêts à l'emploi et autant de séances perso que tu veux (Push, Pull, Jambes…), avec leur icône et leur couleur. L'app conseille le bon selon ton niveau, ton objectif et ton matériel. |
+| ⏱️ **Séance guidée** | Une ligne par série. Valider une série lance le repos tout seul, et l'écran reste allumé pendant la séance. |
 | 🥗 **Nutrition** | Recherche par nom, marque ou code-barres dans [Open Food Facts](https://fr.openfoodfacts.org), et 78 aliments courants disponibles hors ligne. |
 | 📊 **Progrès** | Calories dépensées et mangées, durée, séries de jours, sur la semaine ou sur 30 jours. |
 | 🎯 **Objectifs personnels** | Calories, protéines, glucides et lipides calculés à partir de ton profil. |
@@ -81,7 +81,7 @@ Les résultats sont **identiques à ceux de la version iPhone**, comparés sur 6
 
 <div align="center">
 
-[![Télécharger l'APK](https://img.shields.io/badge/T%C3%A9l%C3%A9charger-APK%202.0.0-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/ProctHeath/fitplan-studio-android/raw/main/apk/FitPlanStudio-2.0.0.apk)
+[![Télécharger l'APK](https://img.shields.io/badge/T%C3%A9l%C3%A9charger-APK%202.1.0-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/ProctHeath/fitplan-studio-android/raw/main/apk/FitPlanStudio-2.1.0.apk)
 
 </div>
 
@@ -94,7 +94,7 @@ Il faut Android 7 ou plus récent et un processeur 64 bits (arm64), ce qui est l
 
 > [!NOTE]
 > L'app n'est pas sur le Play Store : Android peut afficher un avertissement, c'est normal pour un APK installé à la main.
-> Empreinte SHA-256 du fichier, pour le vérifier : `9cdc4918cfaeeeb5892673c63c3b3e9da19568dfc4d6827a41e936b534cc0a92`
+> Empreinte SHA-256 du fichier, pour le vérifier : `6aa761db9eda52aad4d2eeee7605373c99bcf0216ec2f905336a966a2dea810e`
 
 ## 🚀 Compiler le projet
 
@@ -116,7 +116,7 @@ flutter build apk --release --split-per-abi
 Ils arrivent dans `build/app/outputs/flutter-apk/`. Pour un téléphone récent, prends `app-arm64-v8a-release.apk`.
 
 > [!NOTE]
-> La version 2.0 remplace l'app 1.x et reprend son profil, ses séances et ses repas, sans les données de démonstration que l'ancienne enregistrait.
+> La version 2 remplace l'app 1.x et reprend son profil, ses séances et ses repas, sans les données de démonstration que l'ancienne enregistrait.
 
 > [!WARNING]
 > Les APK sont signés avec la clé de débogage de la machine qui les compile. Il faut une vraie clé de signature pour publier sur le Play Store.

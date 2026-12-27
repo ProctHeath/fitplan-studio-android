@@ -23,6 +23,7 @@ class Store extends ChangeNotifier {
   List<WorkoutProgram> programs = ProgramLibrary.all;
   List<WorkoutSession> sessions = [];
   UserProfile? profile;
+  ActiveWorkout? workout;
 
   NutritionPlan? plan;
   late FitnessStats stats;
@@ -120,20 +121,22 @@ class Store extends ChangeNotifier {
   }
 
   /// Le contenu des programmes intégrés vient toujours de l'app ;
-  /// seuls les exercices cochés et le programme personnel sont repris.
-  static List<WorkoutProgram> _merged(List<({String id, List<Exercise> exercises})> saved) => [
+  /// seules les séries faites et les séances personnelles sont reprises.
+  /// L'ancien « Mon programme », unique et toujours présent, n'est gardé que s'il a servi.
+  static List<WorkoutProgram> _merged(List<_SavedProgram> saved) => [
     for (final program in ProgramLibrary.all)
       if (saved.where((s) => s.id == program.id).firstOrNull case final old?)
-        program.withExercises(
-          program.isCustom
-              ? old.exercises
-              : [
-                  for (final e in program.exercises)
-                    e.completed(old.exercises.any((o) => o.id == e.id && o.isCompleted)),
-                ],
+        program.copyWith(
+          exercises: [
+            for (final e in program.exercises)
+              e.withCompletedSets(old.exercises.where((o) => o.id == e.id).firstOrNull?.completedSets ?? 0),
+          ],
         )
       else
         program,
+    for (final s in saved)
+      if (s.isCustom && !(s.id == ProgramLibrary.oldCustomId && s.exercises.isEmpty))
+        ProgramLibrary.custom(id: s.id, name: s.name, style: s.style, exercises: s.exercises),
   ];
 
   int get weeklyGoal => profile?.daysPerWeek ?? 3;
@@ -142,7 +145,9 @@ class Store extends ChangeNotifier {
 
   WorkoutProgram? get recommendedProgram => profile == null ? null : program(ProgramLibrary.recommended(profile!).id);
 
-  WorkoutProgram program(String id) => programs.firstWhere((p) => p.id == id);
+  Iterable<WorkoutProgram> get customPrograms => programs.where((p) => p.isCustom);
+
+  WorkoutProgram? program(String id) => programs.where((p) => p.id == id).firstOrNull;
 
   /// À appeler au retour dans l'app : le jour a pu changer.
   void refreshDay({DateTime? now}) {
@@ -156,12 +161,99 @@ class Store extends ChangeNotifier {
 
   // Entraînement
 
-  void setCompleted(String programId, String exerciseId, bool completed) =>
-      _updateProgram(programId, (list) => [for (final e in list) e.id == exerciseId ? e.completed(completed) : e]);
+  /// L'exercice à faire dans la séance en cours.
+  Exercise? get currentExercise => workout == null ? null : program(workout!.programId)?.exercise(workout!.exerciseId);
+
+  void startWorkout(String programId, {DateTime? at}) {
+    if (workout?.programId == programId) return;
+    workout = ActiveWorkout(
+      programId: programId,
+      startedAt: at ?? DateTime.now(),
+      exerciseId: program(programId)?.nextExercise(null)?.id,
+    );
+    notifyListeners();
+  }
+
+  /// Passe à un autre exercice. Un repos en cours continue.
+  void selectExercise(String id) {
+    final current = workout;
+    if (current == null || current.exerciseId == id) return;
+    workout = (current.phase == WorkoutPhase.work ? current.ready() : current).on(id);
+    notifyListeners();
+  }
+
+  /// Une série de plus lance le repos, sauf si c'était la dernière de la séance.
+  void setCompletedSets(String programId, String exerciseId, int count, {DateTime? at}) {
+    final exercise = program(programId)?.exercise(exerciseId);
+    if (exercise == null) return;
+    final now = at ?? DateTime.now();
+    startWorkout(programId, at: now);
+    final updated = program(programId)!.copyWith(
+      exercises: [for (final e in program(programId)!.exercises) e.id == exerciseId ? e.withCompletedSets(count) : e],
+    );
+    final next = updated.nextExercise(exerciseId);
+    final ready = workout!.ready().on(next?.id);
+    workout = count > exercise.completedSets && next != null && exercise.restSeconds > 0
+        ? ready.counting(
+            WorkoutPhase.rest,
+            endsAt: now.add(Duration(seconds: exercise.restSeconds)),
+            seconds: exercise.restSeconds,
+          )
+        : ready;
+    _updateProgram(programId, (_) => updated);
+  }
+
+  void finishSet({DateTime? at}) {
+    final exercise = currentExercise;
+    if (exercise == null) return;
+    setCompletedSets(workout!.programId, exercise.id, exercise.completedSets + 1, at: at);
+  }
+
+  /// Lance le décompte d'une série à tenir.
+  void startTimedSet({DateTime? at}) {
+    final seconds = currentExercise?.workSeconds;
+    if (seconds == null) return;
+    workout = workout!.counting(
+      WorkoutPhase.work,
+      endsAt: (at ?? DateTime.now()).add(Duration(seconds: seconds)),
+      seconds: seconds,
+    );
+    notifyListeners();
+  }
+
+  void extendRest([int seconds = 15]) {
+    final current = workout;
+    if (current == null || current.phase != WorkoutPhase.rest) return;
+    workout = current.counting(
+      WorkoutPhase.rest,
+      endsAt: current.endsAt!.add(Duration(seconds: seconds)),
+      seconds: current.seconds + seconds,
+    );
+    notifyListeners();
+  }
+
+  /// Après le repos, un exercice chronométré déjà commencé repart seul.
+  void endRest({DateTime? at}) {
+    if (workout?.phase != WorkoutPhase.rest) return;
+    workout = workout!.ready();
+    if ((currentExercise?.completedSets ?? 0) > 0) startTimedSet(at: at);
+    notifyListeners();
+  }
+
+  void countdownEnded({DateTime? now}) {
+    switch (workout?.phase) {
+      case WorkoutPhase.work:
+        finishSet(at: workout!.endsAt);
+      case WorkoutPhase.rest:
+        endRest(at: now);
+      case WorkoutPhase.ready || null:
+        break;
+    }
+  }
 
   void finishWorkout(String programId, {required int minutes, DateTime? date}) {
     final p = program(programId);
-    if (p.completedCount == 0) return;
+    if (p == null || p.completedSets == 0) return;
     sessions = [
       WorkoutSession(
         id: newId(),
@@ -175,8 +267,14 @@ class Store extends ChangeNotifier {
       ),
       ...sessions,
     ];
-    _updateProgram(programId, (list) => [for (final e in list) e.completed(false)]);
+    discardWorkout(programId);
     _sessionsChanged();
+  }
+
+  /// Remet les séries à zéro sans rien enregistrer.
+  void discardWorkout(String programId) {
+    if (workout?.programId == programId) workout = null;
+    _updateProgram(programId, (p) => p.copyWith(exercises: [for (final e in p.exercises) e.withCompletedSets(0)]));
   }
 
   void deleteSession(String id) {
@@ -187,22 +285,63 @@ class Store extends ChangeNotifier {
     _sessionsChanged();
   }
 
-  void addToCustomProgram(Exercise exercise) => _updateProgram(ProgramLibrary.customId, (list) => [...list, exercise]);
+  // Séances personnelles
 
-  void removeFromCustomProgram(String id) => _updateProgram(
-    ProgramLibrary.customId,
-    (list) => [
-      for (final e in list)
-        if (e.id != id) e,
-    ],
-  );
+  String createProgram(String name, [ProgramStyle style = const ProgramStyle()]) {
+    final created = ProgramLibrary.custom(id: newId(), name: name, style: style);
+    programs = [...programs, created];
+    _programsChanged();
+    return created.id;
+  }
 
-  void _updateProgram(String id, List<Exercise> Function(List<Exercise>) change) {
-    programs = [for (final p in programs) p.id == id ? p.withExercises(change(p.exercises)) : p];
+  void editProgram(String id, String name, ProgramStyle style) {
+    if (program(id)?.isCustom ?? false) _updateProgram(id, (p) => p.copyWith(name: name, style: style));
+  }
+
+  void deleteProgram(String id) {
+    if (!(program(id)?.isCustom ?? false)) return;
+    if (workout?.programId == id) workout = null;
+    programs = [
+      for (final p in programs)
+        if (p.id != id) p,
+    ];
+    _programsChanged();
+  }
+
+  void addExercise(String programId, Exercise exercise) {
+    final current = workout;
+    if (current?.programId == programId && current?.exerciseId == null) workout = current!.on(exercise.id);
+    _updateProgram(programId, (p) => p.copyWith(exercises: [...p.exercises, exercise]));
+  }
+
+  void removeExercise(String programId, String id) {
+    final p = program(programId);
+    if (p == null) return;
+    final updated = p.copyWith(
+      exercises: [
+        for (final e in p.exercises)
+          if (e.id != id) e,
+      ],
+    );
+    if (workout?.programId == programId && workout?.exerciseId == id) {
+      workout = workout!.ready().on(updated.nextExercise(null)?.id);
+    }
+    _updateProgram(programId, (_) => updated);
+  }
+
+  void _updateProgram(String id, WorkoutProgram Function(WorkoutProgram) change) {
+    programs = [for (final p in programs) p.id == id ? change(p) : p];
+    _programsChanged();
+  }
+
+  void _programsChanged() {
     _storage.write('programs', [
       for (final p in programs)
         {
           'id': p.id,
+          'name': p.name,
+          'isCustom': p.isCustom,
+          if (p.isCustom) 'style': p.style.toJson(),
           'exercises': [for (final e in p.exercises) e.toJson()],
         },
     ]);
@@ -269,6 +408,7 @@ class Store extends ChangeNotifier {
       _legacy?.remove('fitplan_$name');
     }
     programs = ProgramLibrary.all;
+    workout = null;
     profile = null;
     plan = null;
     notifyListeners();
@@ -309,8 +449,13 @@ class Store extends ChangeNotifier {
   }
 }
 
-/// Seuls l'identifiant et les exercices d'un programme sont relus.
-({String id, List<Exercise> exercises}) _savedProgram(Map<String, dynamic> json) => (
+typedef _SavedProgram = ({String id, String name, bool isCustom, ProgramStyle style, List<Exercise> exercises});
+
+/// Avant la version 2.1, le nom et `isCustom` n'étaient pas toujours enregistrés.
+_SavedProgram _savedProgram(Map<String, dynamic> json) => (
   id: json['id'] as String,
+  name: json['name'] as String? ?? 'Mon programme',
+  isCustom: json['isCustom'] == true || json['id'] == ProgramLibrary.oldCustomId,
+  style: ProgramStyle.fromJson(json['style']),
   exercises: [for (final e in json['exercises'] as List) Exercise.fromJson(e as Map<String, dynamic>)],
 );

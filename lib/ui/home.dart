@@ -47,7 +47,7 @@ class HomeScreen extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    IconTile(icon: program.category.icon, color: program.category.color, size: 52),
+                    IconTile(icon: program.style.iconData, color: program.style.color, size: 52),
                     const SizedBox(width: 14),
                     Expanded(
                       child: Column(
@@ -65,9 +65,9 @@ class HomeScreen extends StatelessWidget {
                     const Icon(Icons.chevron_right, color: AppColors.secondary),
                   ],
                 ),
-                if (program.completedCount > 0) ...[
+                if (program.completedSets > 0) ...[
                   const SizedBox(height: 14),
-                  ProgressLine(value: program.completionRate, color: program.category.color),
+                  ProgressLine(value: program.completionRate, color: program.style.color),
                 ],
               ],
             ),

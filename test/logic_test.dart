@@ -261,9 +261,9 @@ void main() {
       expect((store.profile!.firstName, store.weeklyGoal, store.profile!.hasEquipment), ('Ancien', 6, false));
       expect(store.sessions.map((s) => s.id), ['vraie']);
       expect(store.todayNutrients.calories, 200);
-      expect(store.program('prog_beginner').completedCount, 1);
-      expect(store.program('prog_beginner').exercises[2].unit, ExerciseUnit.seconds);
-      expect(store.program('prog_custom').exercises.single.name, 'Perso');
+      expect(store.program('prog_beginner')!.exercises[2].completedSets, 3);
+      expect(store.program('prog_beginner')!.exercises[2].unit, ExerciseUnit.seconds);
+      expect(store.program('prog_custom')!.exercises.single.name, 'Perso');
 
       store.resetAll();
       await storage.flush();
@@ -283,10 +283,10 @@ void main() {
       final item = store.todayMeals[MealType.lunch]!.items.single;
       store.replaceFood(MealType.lunch, item.id, item.food!.item(100));
       expect(store.todayNutrients.calories, closeTo(165, 0.001));
-      store.setCompleted('prog_beginner', 'e1', true);
+      store.setCompletedSets('prog_beginner', 'e1', 3);
       store.finishWorkout('prog_beginner', minutes: 30, date: now);
       expect(store.sessions.single.caloriesBurned, 140);
-      expect(store.program('prog_beginner').completedCount, 0);
+      expect(store.program('prog_beginner')!.completedSets, 0);
       await storage.flush();
 
       store = await Store.open(storage, now: now);
@@ -294,6 +294,96 @@ void main() {
       expect(store.todayNutrients.calories, closeTo(165, 0.001));
       store.refreshDay(now: addDays(now, 1));
       expect(store.todayMeals, isEmpty);
+    });
+
+    test('repos automatique après chaque série', () async {
+      final storage = Storage(directory);
+      final store = await Store.open(storage, now: now);
+      final id = store.createProgram('Push');
+      store.addExercise(id, const Exercise(id: 'a', name: 'A', sets: 2, reps: 10, restSeconds: 60));
+      store.addExercise(
+        id,
+        const Exercise(id: 'b', name: 'B', sets: 2, reps: 30, unit: ExerciseUnit.seconds, restSeconds: 20),
+      );
+      DateTime at(int seconds) => now.add(Duration(seconds: seconds));
+      (WorkoutPhase, DateTime?, String?) state() =>
+          (store.workout!.phase, store.workout!.endsAt, store.workout!.exerciseId);
+
+      store.startWorkout(id, at: now);
+      expect(state(), (WorkoutPhase.ready, null, 'a'));
+      store.finishSet(at: now);
+      expect(state(), (WorkoutPhase.rest, at(60), 'a'));
+      store.extendRest();
+      expect((state(), store.workout!.seconds), ((WorkoutPhase.rest, at(75), 'a'), 75));
+      store.selectExercise('b');
+      expect(state(), (WorkoutPhase.rest, at(75), 'b'), reason: 'le repos continue');
+      store.selectExercise('a');
+      store.countdownEnded(now: at(75));
+      expect(state(), (WorkoutPhase.ready, null, 'a'));
+      store.finishSet(at: at(100));
+      expect(state(), (WorkoutPhase.rest, at(160), 'b'), reason: 'repos entre deux exercices');
+      store.endRest(at: at(110));
+      expect(state(), (WorkoutPhase.ready, null, 'b'), reason: 'la première série se lance à la main');
+      store.startTimedSet(at: at(120));
+      store.countdownEnded(now: at(500));
+      expect(state(), (WorkoutPhase.rest, at(170), 'b'));
+      store.countdownEnded(now: at(500));
+      expect(state(), (WorkoutPhase.work, at(530), 'b'), reason: "la suivante s'enchaîne");
+      store.finishSet(at: at(530));
+      expect(state(), (WorkoutPhase.ready, null, null), reason: 'pas de repos après la dernière');
+      expect(store.program(id)!.completionRate, 1);
+      store.setCompletedSets(id, 'a', 1, at: now);
+      expect(state(), (WorkoutPhase.ready, null, 'a'), reason: 'décocher ne lance pas de repos');
+      store.finishWorkout(id, minutes: 30, date: now);
+      expect((store.workout, store.program(id)!.completedSets, store.sessions.single.programName), (null, 0, 'Push'));
+      await storage.flush();
+    });
+
+    test('plusieurs séances personnelles', () async {
+      final storage = Storage(directory);
+      var store = await Store.open(storage, now: now);
+      expect(store.customPrograms, isEmpty);
+      final ids = [
+        for (final name in ['Push', 'Pull', 'Jambes']) store.createProgram(name),
+      ];
+      for (final id in ids) {
+        store.addExercise(id, Exercise(id: 'x$id', name: 'A', sets: 3, reps: 10, restSeconds: 60));
+      }
+      store.editProgram(ids[1], 'Dos', const ProgramStyle(icon: ProgramIcon.heart, tint: ProgramTint.red));
+      store.setCompletedSets(ids[2], 'x${ids[2]}', 1);
+      await storage.flush();
+
+      store = await Store.open(storage, now: now);
+      expect(store.customPrograms.map((p) => p.name), ['Push', 'Dos', 'Jambes']);
+      expect(store.program(ids[1])!.style, const ProgramStyle(icon: ProgramIcon.heart, tint: ProgramTint.red));
+      expect(store.program(ids[0])!.style, const ProgramStyle());
+      expect(store.program(ids[2])!.completedSets, 1);
+      store.startWorkout(ids[2]);
+      store.removeExercise(ids[2], 'x${ids[2]}');
+      expect(store.currentExercise, isNull);
+      store.deleteProgram(ids[2]);
+      expect((store.workout, store.program(ids[2])), (null, null));
+      store.deleteProgram('prog_beginner');
+      expect(store.program('prog_beginner'), isNotNull);
+      await storage.flush();
+    });
+
+    test('sauvegarde de la version 2.0', () async {
+      Map<String, dynamic> custom(List<Object> exercises) => {'id': 'prog_custom', 'exercises': exercises};
+      final exercise = {'id': 'z', 'name': 'Perso', 'sets': 2, 'reps': 8, 'restSeconds': 30, 'isCompleted': true};
+      final file = File('${directory.path}/programs.json');
+      file.writeAsStringSync(
+        jsonEncode([
+          custom([exercise]),
+        ]),
+      );
+      var store = await Store.open(Storage(directory), now: now);
+      expect((store.customPrograms.single.name, store.customPrograms.single.completedSets), ('Mon programme', 2));
+      expect(store.customPrograms.single.style, const ProgramStyle());
+      expect(ProgramStyle.fromJson({'icon': 'inconnue', 'tint': 'pink'}), const ProgramStyle(tint: ProgramTint.pink));
+      file.writeAsStringSync(jsonEncode([custom([])]));
+      store = await Store.open(Storage(directory), now: now);
+      expect(store.customPrograms, isEmpty);
     });
 
     test('fichier illisible mis de côté', () async {

@@ -113,7 +113,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         children: [
           ListTile(
             contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-            leading: IconTile(icon: program.category.icon, color: program.category.color),
+            leading: IconTile(icon: program.style.iconData, color: program.style.color),
             title: Text(program.name, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
             subtitle: Text(program.facts(profile.weight)),
           ),

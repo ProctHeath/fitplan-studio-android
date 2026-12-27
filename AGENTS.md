@@ -10,6 +10,7 @@
 - `lib/logic` : modèles, formules, données, sans aucun écran. `Store` est la seule source de données ; ses valeurs dérivées sont recalculées quand les données changent
 - `lib/ui` : un fichier par écran, composants communs dans `components.dart`
 - `Storage` : un fichier JSON par type de données
+- `ProgramStyle` : icônes et couleurs des séances perso. Leurs noms sont enregistrés et communs avec iOS : ne pas les renommer
 - `Store._importLegacy` : reprend une seule fois les données de l'app 1.x, sans ses séances et repas de démonstration
 
 ## Règles
