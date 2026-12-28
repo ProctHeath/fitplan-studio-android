@@ -81,7 +81,7 @@ Les résultats sont **identiques à ceux de la version iPhone**, comparés sur 6
 
 <div align="center">
 
-[![Télécharger l'APK](https://img.shields.io/badge/T%C3%A9l%C3%A9charger-APK%202.2.0-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/ProctHeath/fitplan-studio-android/raw/main/apk/FitPlanStudio-2.2.0.apk)
+[![Télécharger l'APK](https://img.shields.io/badge/T%C3%A9l%C3%A9charger-APK%202.2.0-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/TechXCorp/fitplan-studio-android/raw/main/apk/FitPlanStudio-2.2.0.apk)
 
 </div>
 
@@ -90,7 +90,7 @@ Les résultats sont **identiques à ceux de la version iPhone**, comparés sur 6
 3. Si Android le demande, autorise ton navigateur à **installer des applis inconnues**, puis reviens en arrière.
 4. Touche **Installer**.
 
-Il faut Android 7 ou plus récent et un processeur 64 bits (arm64), ce qui est le cas de presque tous les téléphones récents. Le fichier est aussi dans les [Releases](https://github.com/ProctHeath/fitplan-studio-android/releases) et dans le dossier [`apk`](apk).
+Il faut Android 7 ou plus récent et un processeur 64 bits (arm64), ce qui est le cas de presque tous les téléphones récents. Le fichier est aussi dans les [Releases](https://github.com/TechXCorp/fitplan-studio-android/releases) et dans le dossier [`apk`](apk).
 
 > [!NOTE]
 > L'app n'est pas sur le Play Store : Android peut afficher un avertissement, c'est normal pour un APK installé à la main.
@@ -101,7 +101,7 @@ Il faut Android 7 ou plus récent et un processeur 64 bits (arm64), ce qui est l
 **Il faut** Flutter 3.38 ou plus récent et le SDK Android, puis un émulateur ou un téléphone sous Android 7 ou plus récent.
 
 ```bash
-git clone https://github.com/ProctHeath/fitplan-studio-android.git
+git clone https://github.com/TechXCorp/fitplan-studio-android.git
 cd fitplan-studio-android
 flutter pub get
 flutter run
@@ -150,7 +150,7 @@ Les conventions du projet sont décrites dans [`AGENTS.md`](AGENTS.md).
 
 ## 🍎 Et sur iPhone ?
 
-La même app existe en SwiftUI, avec les composants d'Apple : [`fitplan-studio-ios`](https://github.com/ProctHeath/fitplan-studio-ios).
+La même app existe en SwiftUI, avec les composants d'Apple : [`fitplan-studio-ios`](https://github.com/TechXCorp/fitplan-studio-ios).
 
 ---
 
