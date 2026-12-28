@@ -23,7 +23,7 @@ class Store extends ChangeNotifier {
   List<WorkoutProgram> programs = ProgramLibrary.all;
   List<WorkoutSession> sessions = [];
   UserProfile? profile;
-  ActiveWorkout? workout;
+  ActiveWorkout? _workout;
 
   NutritionPlan? plan;
   late FitnessStats stats;
@@ -33,11 +33,11 @@ class Store extends ChangeNotifier {
 
   static Future<Store> open(Storage storage, {SharedPreferences? legacy, DateTime? now}) async {
     final store = Store._(storage, legacy, dayOf(now ?? DateTime.now()));
-    await store._load();
+    await store._load(now ?? DateTime.now());
     return store;
   }
 
-  Future<void> _load() async {
+  Future<void> _load(DateTime now) async {
     if (_legacy != null) await _importLegacy(_legacy);
 
     Future<List<T>> list<T>(String name, T Function(Map<String, dynamic>) parse) async {
@@ -61,6 +61,16 @@ class Store extends ChangeNotifier {
         profile = UserProfile.fromJson(json as Map<String, dynamic>);
       } catch (_) {
         await _storage.setAside('profile');
+      }
+    }
+    // Au-delà de 4 h, la séance a été oubliée : les séries faites restent cochées.
+    if (await _storage.read('workout') case final Map<String, dynamic> json) {
+      try {
+        final saved = ActiveWorkout.fromJson(json);
+        final age = now.difference(saved.startedAt);
+        if (program(saved.programId) != null && !age.isNegative && age.inHours < 4) _workout = saved;
+      } catch (_) {
+        await _storage.setAside('workout');
       }
     }
     plan = profile == null ? null : NutritionPlan(profile!);
@@ -164,6 +174,18 @@ class Store extends ChangeNotifier {
   /// L'exercice à faire dans la séance en cours.
   Exercise? get currentExercise => workout == null ? null : program(workout!.programId)?.exercise(workout!.exerciseId);
 
+  /// Séance en cours, gardée sur le disque : Android peut couper l'app pendant un repos.
+  ActiveWorkout? get workout => _workout;
+
+  set workout(ActiveWorkout? value) {
+    _workout = value;
+    if (value == null) {
+      _storage.delete('workout');
+    } else {
+      _storage.write('workout', value.toJson());
+    }
+  }
+
   void startWorkout(String programId, {DateTime? at}) {
     if (workout?.programId == programId) return;
     workout = ActiveWorkout(
@@ -174,11 +196,14 @@ class Store extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Le temps de se mettre en place avant une série chronométrée.
+  static const leadIn = Duration(seconds: 3);
+
   /// Passe à un autre exercice. Un repos en cours continue.
   void selectExercise(String id) {
     final current = workout;
     if (current == null || current.exerciseId == id) return;
-    workout = (current.phase == WorkoutPhase.work ? current.ready() : current).on(id);
+    workout = (current.phase == WorkoutPhase.rest ? current : current.to(WorkoutPhase.ready)).on(id);
     notifyListeners();
   }
 
@@ -192,39 +217,49 @@ class Store extends ChangeNotifier {
       exercises: [for (final e in program(programId)!.exercises) e.id == exerciseId ? e.withCompletedSets(count) : e],
     );
     final next = updated.nextExercise(exerciseId);
-    final ready = workout!.ready().on(next?.id);
-    workout = count > exercise.completedSets && next != null && exercise.restSeconds > 0
-        ? ready.counting(
-            WorkoutPhase.rest,
-            endsAt: now.add(Duration(seconds: exercise.restSeconds)),
-            seconds: exercise.restSeconds,
-          )
-        : ready;
+    workout =
+        (count > exercise.completedSets && next != null && exercise.restSeconds > 0
+                ? workout!.to(
+                    WorkoutPhase.rest,
+                    endsAt: now.add(Duration(seconds: exercise.restSeconds)),
+                    seconds: exercise.restSeconds,
+                  )
+                : workout!.to(WorkoutPhase.ready))
+            .on(next?.id);
     _updateProgram(programId, (_) => updated);
+  }
+
+  void startSet({DateTime? at}) {
+    final exercise = currentExercise;
+    if (exercise == null || workout!.phase != WorkoutPhase.ready) return;
+    final seconds = exercise.workSeconds;
+    workout = seconds == null
+        ? workout!.to(WorkoutPhase.lift)
+        : workout!.to(
+            WorkoutPhase.work,
+            endsAt: (at ?? DateTime.now()).add(leadIn + Duration(seconds: seconds)),
+            seconds: seconds,
+          );
+    notifyListeners();
+  }
+
+  void cancelSet() {
+    if (workout?.phase != WorkoutPhase.lift && workout?.phase != WorkoutPhase.work) return;
+    workout = workout!.to(WorkoutPhase.ready);
+    notifyListeners();
   }
 
   void finishSet({DateTime? at}) {
     final exercise = currentExercise;
     if (exercise == null) return;
+    if (workout!.phase != WorkoutPhase.lift && workout!.phase != WorkoutPhase.work) return;
     setCompletedSets(workout!.programId, exercise.id, exercise.completedSets + 1, at: at);
-  }
-
-  /// Lance le décompte d'une série à tenir.
-  void startTimedSet({DateTime? at}) {
-    final seconds = currentExercise?.workSeconds;
-    if (seconds == null) return;
-    workout = workout!.counting(
-      WorkoutPhase.work,
-      endsAt: (at ?? DateTime.now()).add(Duration(seconds: seconds)),
-      seconds: seconds,
-    );
-    notifyListeners();
   }
 
   void extendRest([int seconds = 15]) {
     final current = workout;
     if (current == null || current.phase != WorkoutPhase.rest) return;
-    workout = current.counting(
+    workout = current.to(
       WorkoutPhase.rest,
       endsAt: current.endsAt!.add(Duration(seconds: seconds)),
       seconds: current.seconds + seconds,
@@ -232,23 +267,34 @@ class Store extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Après le repos, un exercice chronométré déjà commencé repart seul.
-  void endRest({DateTime? at}) {
+  /// Écourte le repos : la série suivante part aussitôt, un nouvel exercice est d'abord présenté.
+  void skipRest({DateTime? at}) {
     if (workout?.phase != WorkoutPhase.rest) return;
-    workout = workout!.ready();
-    if ((currentExercise?.completedSets ?? 0) > 0) startTimedSet(at: at);
+    workout = workout!.to(WorkoutPhase.ready);
+    if ((currentExercise?.completedSets ?? 0) > 0) startSet(at: at);
     notifyListeners();
   }
 
-  void countdownEnded({DateTime? now}) {
-    switch (workout?.phase) {
-      case WorkoutPhase.work:
-        finishSet(at: workout!.endsAt);
-      case WorkoutPhase.rest:
-        endRest(at: now);
-      case WorkoutPhase.ready || null:
-        break;
+  /// Rattrape les décomptes finis, y compris pendant que l'app était suspendue.
+  void catchUp({DateTime? now}) {
+    final time = now ?? DateTime.now();
+    while (workout?.endsAt != null && !workout!.endsAt!.isAfter(time)) {
+      final ended = workout!.endsAt!;
+      if (workout!.phase == WorkoutPhase.work) {
+        finishSet(at: ended);
+      } else {
+        workout = workout!.to(WorkoutPhase.ready, restEndedAt: ended);
+        notifyListeners();
+      }
     }
+  }
+
+  /// Temps réel si la séance a été suivie dans l'app, sinon durée prévue pour les séries faites.
+  int suggestedMinutes(WorkoutProgram program, {DateTime? now}) {
+    final startedAt = workout?.programId == program.id ? workout!.startedAt : null;
+    final elapsed = startedAt == null ? 0 : (now ?? DateTime.now()).difference(startedAt).inMinutes;
+    final planned = (program.plannedMinutes * program.completionRate).round();
+    return (elapsed >= 10 && elapsed <= 240 ? elapsed : planned).clamp(5, 240);
   }
 
   void finishWorkout(String programId, {required int minutes, DateTime? date}) {
@@ -314,6 +360,21 @@ class Store extends ChangeNotifier {
     _updateProgram(programId, (p) => p.copyWith(exercises: [...p.exercises, exercise]));
   }
 
+  void updateExercise(String programId, Exercise exercise) {
+    _updateProgram(
+      programId,
+      (p) => p.copyWith(
+        exercises: [
+          for (final e in p.exercises) e.id == exercise.id ? exercise.withCompletedSets(exercise.completedSets) : e,
+        ],
+      ),
+    );
+    if (workout?.programId == programId && workout?.exerciseId == exercise.id) {
+      workout = workout!.to(WorkoutPhase.ready).on(program(programId)!.nextExercise(exercise.id)?.id);
+      notifyListeners();
+    }
+  }
+
   void removeExercise(String programId, String id) {
     final p = program(programId);
     if (p == null) return;
@@ -324,7 +385,7 @@ class Store extends ChangeNotifier {
       ],
     );
     if (workout?.programId == programId && workout?.exerciseId == id) {
-      workout = workout!.ready().on(updated.nextExercise(null)?.id);
+      workout = workout!.to(WorkoutPhase.ready).on(updated.nextExercise(null)?.id);
     }
     _updateProgram(programId, (_) => updated);
   }

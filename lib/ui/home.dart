@@ -3,10 +3,12 @@ import 'package:provider/provider.dart';
 
 import '../logic/profile.dart';
 import '../logic/store.dart';
+import '../logic/workout.dart';
 import 'components.dart';
 import 'settings.dart';
 import 'theme.dart';
 import 'workout_detail.dart';
+import 'workout_player.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key, required this.onOpenNutrition});
@@ -16,7 +18,6 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final store = context.watch<Store>();
-    final program = store.recommendedProgram;
     final summary = store.stats.weekSummary;
     final recent = store.sessions.take(3).toList();
     return LargeTitlePage(
@@ -39,39 +40,7 @@ class HomeScreen extends StatelessWidget {
           ),
         ),
         _TodayCard(store: store, onOpenNutrition: onOpenNutrition),
-        if (program != null)
-          AppCard(
-            title: 'Conseillé pour toi',
-            onTap: () => open(context, WorkoutDetailScreen(programId: program.id)),
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    IconTile(icon: program.style.iconData, color: program.style.color, size: 52),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(program.name, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w600)),
-                          const SizedBox(height: 2),
-                          Text(
-                            program.facts(store.weight),
-                            style: const TextStyle(color: AppColors.secondary, fontSize: 15),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Icon(Icons.chevron_right, color: AppColors.secondary),
-                  ],
-                ),
-                if (program.completedSets > 0) ...[
-                  const SizedBox(height: 14),
-                  ProgressLine(value: program.completionRate, color: program.style.color),
-                ],
-              ],
-            ),
-          ),
+        _TrainCard(store: store),
         AppCard(
           title: 'Cette semaine',
           child: Column(
@@ -115,6 +84,87 @@ class HomeScreen extends StatelessWidget {
                     ],
                   ],
                 ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Une séance se lance d'un seul geste : celle en cours d'abord, puis les séances perso et le programme conseillé.
+class _TrainCard extends StatelessWidget {
+  const _TrainCard({required this.store});
+
+  final Store store;
+
+  @override
+  Widget build(BuildContext context) {
+    final programs = {
+      ?store.program(store.workout?.programId ?? ''),
+      ...store.customPrograms.where((p) => p.exercises.isNotEmpty).take(3),
+      ?store.recommendedProgram,
+    };
+    return AppCard(
+      title: "S'entraîner",
+      child: Column(
+        children: [
+          for (final (i, program) in programs.indexed) ...[
+            if (i > 0) const Divider(height: 24),
+            _row(context, program),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _row(BuildContext context, WorkoutProgram program) {
+    final active = store.workout?.programId == program.id;
+    final color = program.style.color;
+    return Row(
+      children: [
+        Expanded(
+          child: InkWell(
+            onTap: () => open(context, WorkoutDetailScreen(programId: program.id)),
+            child: Row(
+              children: [
+                IconTile(icon: program.style.iconData, color: color, size: 48),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(program.name, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+                      const SizedBox(height: 2),
+                      Text(
+                        active
+                            ? 'Séance en cours'
+                            : program.id == store.recommendedProgram?.id
+                            ? 'Conseillé · ${Format.duration(program.plannedMinutes)}'
+                            : program.facts(store.weight),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: active ? color : AppColors.secondary, fontSize: 15),
+                      ),
+                      if (program.completedSets > 0) ...[
+                        const SizedBox(height: 6),
+                        ProgressLine(value: program.completionRate, color: color),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        IconButton.filled(
+          tooltip: '${active ? 'Reprendre' : 'Commencer'} ${program.name}',
+          style: IconButton.styleFrom(
+            backgroundColor: color,
+            foregroundColor: Colors.white,
+            fixedSize: const Size.square(48),
+          ),
+          icon: const Icon(Icons.play_arrow, size: 28),
+          onPressed: () => playWorkout(context, program.id),
         ),
       ],
     );

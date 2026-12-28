@@ -11,6 +11,7 @@
 - `lib/ui` : un fichier par écran, composants communs dans `components.dart`
 - `Storage` : un fichier JSON par type de données
 - `ProgramStyle` : icônes et couleurs des séances perso. Leurs noms sont enregistrés et communs avec iOS : ne pas les renommer
+- Séance : `Store` gère le déroulé (`WorkoutPhase`), `WorkoutPlayerScreen` l'affiche, `_FitPlanAppState` réveille `catchUp` à la fin des décomptes. Seul le repos démarre seul
 - `Store._importLegacy` : reprend une seule fois les données de l'app 1.x, sans ses séances et repas de démonstration
 
 ## Règles

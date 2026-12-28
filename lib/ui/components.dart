@@ -148,7 +148,10 @@ class Section extends StatelessWidget {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
         child: Column(
           children: [
-            for (final (i, child) in children.indexed) ...[if (i > 0) const Divider(indent: 18, endIndent: 18), child],
+            for (final (i, child) in children.indexed) ...[
+              if (i > 0) const Divider(indent: 18, endIndent: 18),
+              Semantics(container: true, child: child),
+            ],
           ],
         ),
       ),

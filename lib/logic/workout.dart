@@ -42,6 +42,10 @@ class Exercise {
     ExerciseUnit.minutes => reps * 60,
   };
 
+  /// La prochaine série à faire.
+  String get setLabel =>
+      sets > 1 ? 'Série ${completedSets < sets ? completedSets + 1 : sets} sur $sets' : 'Série unique';
+
   String get amountLabel => switch (unit) {
     ExerciseUnit.reps => '$reps rép.',
     ExerciseUnit.seconds => '$reps s',
@@ -281,7 +285,9 @@ class WorkoutSession {
   };
 }
 
-enum WorkoutPhase { ready, work, rest }
+/// `ready` : rien ne démarre seul, l'utilisateur lance chaque série.
+/// `lift` : série comptée en répétitions. `work` : série à tenir.
+enum WorkoutPhase { ready, lift, work, rest }
 
 /// Séance en cours : l'exercice à faire et le décompte éventuel.
 /// Les décomptes sont calés sur l'horloge : ils restent justes si l'app passe en arrière-plan.
@@ -293,6 +299,7 @@ class ActiveWorkout {
     this.phase = WorkoutPhase.ready,
     this.endsAt,
     this.seconds = 0,
+    this.restEndedAt,
   });
 
   final String programId;
@@ -304,6 +311,11 @@ class ActiveWorkout {
   final DateTime? endsAt;
   final int seconds;
 
+  /// Fin du dernier repos, tant que la série suivante n'est pas lancée.
+  final DateTime? restEndedAt;
+
+  DateTime? get countdownStart => endsAt?.subtract(Duration(seconds: seconds));
+
   ActiveWorkout on(String? exerciseId) => ActiveWorkout(
     programId: programId,
     startedAt: startedAt,
@@ -311,18 +323,41 @@ class ActiveWorkout {
     phase: phase,
     endsAt: endsAt,
     seconds: seconds,
+    restEndedAt: restEndedAt,
   );
 
-  ActiveWorkout ready() => ActiveWorkout(programId: programId, startedAt: startedAt, exerciseId: exerciseId);
-
-  ActiveWorkout counting(WorkoutPhase phase, {required DateTime endsAt, required int seconds}) => ActiveWorkout(
+  ActiveWorkout to(WorkoutPhase phase, {DateTime? endsAt, int seconds = 0, DateTime? restEndedAt}) => ActiveWorkout(
     programId: programId,
     startedAt: startedAt,
     exerciseId: exerciseId,
     phase: phase,
     endsAt: endsAt,
     seconds: seconds,
+    restEndedAt: restEndedAt,
   );
+
+  factory ActiveWorkout.fromJson(Map<String, dynamic> json) {
+    DateTime? date(String key) => json[key] == null ? null : DateTime.parse(json[key] as String);
+    return ActiveWorkout(
+      programId: json['programId'] as String,
+      startedAt: date('startedAt')!,
+      exerciseId: json['exerciseId'] as String?,
+      phase: WorkoutPhase.values.byName(json['phase'] as String),
+      endsAt: date('endsAt'),
+      seconds: json['seconds'] as int? ?? 0,
+      restEndedAt: date('restEndedAt'),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'programId': programId,
+    'startedAt': startedAt.toIso8601String(),
+    'exerciseId': exerciseId,
+    'phase': phase.name,
+    'endsAt': endsAt?.toIso8601String(),
+    'seconds': seconds,
+    'restEndedAt': restEndedAt?.toIso8601String(),
+  };
 }
 
 class ExerciseSuggestion {

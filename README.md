@@ -39,7 +39,7 @@ Sans compte, sans pub, sans abonnement.
 | | |
 |---|---|
 | 🏋️ **Entraînement** | 5 programmes prêts à l'emploi et autant de séances perso que tu veux (Push, Pull, Jambes…), avec leur icône et leur couleur. L'app conseille le bon selon ton niveau, ton objectif et ton matériel. |
-| ⏱️ **Séance guidée** | Une ligne par série. Valider une série lance le repos tout seul, et l'écran reste allumé pendant la séance. |
+| ⏱️ **Séance guidée** | Un écran par série, en plein écran : le nom de l'exercice, un « 3, 2, 1 », puis le repos qui se lance tout seul. La série suivante part quand tu veux. |
 | 🥗 **Nutrition** | Recherche par nom, marque ou code-barres dans [Open Food Facts](https://fr.openfoodfacts.org), et 78 aliments courants disponibles hors ligne. |
 | 📊 **Progrès** | Calories dépensées et mangées, durée, séries de jours, sur la semaine ou sur 30 jours. |
 | 🎯 **Objectifs personnels** | Calories, protéines, glucides et lipides calculés à partir de ton profil. |
@@ -81,7 +81,7 @@ Les résultats sont **identiques à ceux de la version iPhone**, comparés sur 6
 
 <div align="center">
 
-[![Télécharger l'APK](https://img.shields.io/badge/T%C3%A9l%C3%A9charger-APK%202.1.0-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/ProctHeath/fitplan-studio-android/raw/main/apk/FitPlanStudio-2.1.0.apk)
+[![Télécharger l'APK](https://img.shields.io/badge/T%C3%A9l%C3%A9charger-APK%202.2.0-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/ProctHeath/fitplan-studio-android/raw/main/apk/FitPlanStudio-2.2.0.apk)
 
 </div>
 
@@ -94,7 +94,7 @@ Il faut Android 7 ou plus récent et un processeur 64 bits (arm64), ce qui est l
 
 > [!NOTE]
 > L'app n'est pas sur le Play Store : Android peut afficher un avertissement, c'est normal pour un APK installé à la main.
-> Empreinte SHA-256 du fichier, pour le vérifier : `6aa761db9eda52aad4d2eeee7605373c99bcf0216ec2f905336a966a2dea810e`
+> Empreinte SHA-256 du fichier, pour le vérifier : `f9f167a08c3e485705e57ee69a09036e2b3e0d75279283a50d9344dad75207cb`
 
 ## 🚀 Compiler le projet
 

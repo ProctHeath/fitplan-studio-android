@@ -312,24 +312,37 @@ void main() {
       store.startWorkout(id, at: now);
       expect(state(), (WorkoutPhase.ready, null, 'a'));
       store.finishSet(at: now);
+      expect(store.program(id)!.completedSets, 0, reason: 'rien à valider avant le départ');
+      store
+        ..startSet(at: now)
+        ..finishSet(at: now);
       expect(state(), (WorkoutPhase.rest, at(60), 'a'));
       store.extendRest();
       expect((state(), store.workout!.seconds), ((WorkoutPhase.rest, at(75), 'a'), 75));
       store.selectExercise('b');
       expect(state(), (WorkoutPhase.rest, at(75), 'b'), reason: 'le repos continue');
-      store.selectExercise('a');
-      store.countdownEnded(now: at(75));
-      expect(state(), (WorkoutPhase.ready, null, 'a'));
+      store
+        ..selectExercise('a')
+        ..catchUp(now: at(500));
+      expect(state(), (WorkoutPhase.ready, null, 'a'), reason: 'rien ne repart seul');
+      expect(store.workout!.restEndedAt, at(75));
+      store.startSet(at: at(90));
+      expect((store.workout!.phase, store.workout!.restEndedAt), (WorkoutPhase.lift, null));
       store.finishSet(at: at(100));
       expect(state(), (WorkoutPhase.rest, at(160), 'b'), reason: 'repos entre deux exercices');
-      store.endRest(at: at(110));
-      expect(state(), (WorkoutPhase.ready, null, 'b'), reason: 'la première série se lance à la main');
-      store.startTimedSet(at: at(120));
-      store.countdownEnded(now: at(500));
-      expect(state(), (WorkoutPhase.rest, at(170), 'b'));
-      store.countdownEnded(now: at(500));
-      expect(state(), (WorkoutPhase.work, at(530), 'b'), reason: "la suivante s'enchaîne");
-      store.finishSet(at: at(530));
+      store.skipRest(at: at(110));
+      expect(state(), (WorkoutPhase.ready, null, 'b'), reason: "le nouvel exercice est d'abord présenté");
+      store.startSet(at: at(120));
+      expect((state(), store.workout!.countdownStart), ((WorkoutPhase.work, at(153), 'b'), at(123)));
+      store.cancelSet();
+      expect(state(), (WorkoutPhase.ready, null, 'b'));
+      store
+        ..startSet(at: at(120))
+        ..catchUp(now: at(155));
+      expect(state(), (WorkoutPhase.rest, at(173), 'b'));
+      store.skipRest(at: at(160));
+      expect(state(), (WorkoutPhase.work, at(193), 'b'), reason: 'repos écourté : la série suivante part');
+      store.finishSet(at: at(180));
       expect(state(), (WorkoutPhase.ready, null, null), reason: 'pas de repos après la dernière');
       expect(store.program(id)!.completionRate, 1);
       store.setCompletedSets(id, 'a', 1, at: now);
@@ -384,6 +397,32 @@ void main() {
       file.writeAsStringSync(jsonEncode([custom([])]));
       store = await Store.open(Storage(directory), now: now);
       expect(store.customPrograms, isEmpty);
+    });
+
+    test('séance reprise après une coupure, exercice modifié', () async {
+      final storage = Storage(directory);
+      var store = await Store.open(storage, now: now);
+      final id = store.createProgram('Push');
+      const exercise = Exercise(id: 'a', name: 'A', sets: 2, reps: 10, restSeconds: 60);
+      store
+        ..addExercise(id, exercise)
+        ..startWorkout(id, at: now)
+        ..startSet(at: now)
+        ..finishSet(at: now);
+      await storage.flush();
+      store = await Store.open(storage, now: now.add(const Duration(minutes: 20)));
+      expect(store.workout!.endsAt, now.add(const Duration(seconds: 60)));
+      store.catchUp(now: now.add(const Duration(minutes: 20)));
+      expect((store.workout!.phase, store.currentExercise!.setLabel), (WorkoutPhase.ready, 'Série 2 sur 2'));
+      expect(store.suggestedMinutes(store.program(id)!, now: now.add(const Duration(minutes: 20))), 20);
+      store.updateExercise(
+        id,
+        const Exercise(id: 'a', name: 'B', sets: 1, reps: 10, restSeconds: 60, completedSets: 1),
+      );
+      expect((store.program(id)!.exercises.single.name, store.currentExercise), ('B', null));
+      await storage.flush();
+      store = await Store.open(storage, now: now.add(const Duration(hours: 5)));
+      expect(store.workout, isNull, reason: 'séance oubliée');
     });
 
     test('fichier illisible mis de côté', () async {

@@ -94,35 +94,46 @@ void main() {
     expect(store.todayNutrients.calories, 142.5);
     expect(find.text('Yoplait · 250 g'), findsOneWidget);
 
-    // Séance : chaque série validée lance le repos
-    await tap(find.text('Programmes'));
-    await tap(find.text('Programme Débutant').hitTestable());
-    await tap(find.text('Commencer la séance'));
+    // Séance : chaque série est lancée à la main, la valider lance le repos
     Future<void> press(String label) async {
-      await tester.tap(find.text(label));
+      // Un double appui trop rapide est ignoré, d'après l'heure réelle.
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 650)));
+      await tester.tap(find.widgetWithText(FilledButton, label));
+      await tester.pump();
       await tester.pump(const Duration(seconds: 1));
     }
 
+    await tap(find.text('Résumé'));
+    await tap(find.byTooltip('Commencer Programme Débutant'));
+    expect(find.text('Exercice 1 sur 6'), findsOneWidget);
+    await press('Commencer');
     for (var set = 1; set <= 3; set++) {
       expect(find.text('Série $set sur 3'), findsOneWidget);
       await press('Série terminée');
       expect(find.text('Repos'), findsOneWidget);
-      await press('Passer le repos');
+      await press(set < 3 ? 'Commencer la série ${set + 1}' : 'Exercice suivant');
     }
-    await tap(find.text('Planche'));
-    await press('Lancer le chrono');
-    await press('Série terminée');
-    expect(find.text('Ensuite : série 2 sur 3'), findsOneWidget);
-    await press('Passer le repos');
-    expect(find.text('Série 2 sur 3'), findsOneWidget);
-    await press('Série terminée');
-    expect(store.program('prog_beginner')!.completedSets, 5);
-    await press('Terminer');
-    await tester.pump(const Duration(seconds: 1));
-    await tester.tap(find.text('Enregistrer'));
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pumpAndSettle();
-    expect(store.sessions.single.durationMinutes, 8);
+    expect(find.text('Exercice 2 sur 6'), findsOneWidget);
+
+    // Autre exercice, choisi dans la liste ; annulation pendant le « 3, 2, 1 »
+    await tap(find.text('Voir toutes les séries'));
+    await tap(find.text('Passer à cet exercice').first);
+    expect(find.text('Planche'), findsOneWidget);
+    await press('Commencer');
+    expect(store.workout!.phase, WorkoutPhase.work);
+    await press('Annuler');
+    expect(find.text('Exercice 3 sur 6'), findsOneWidget);
+
+    // Séance réduite puis rouverte
+    await tap(find.byTooltip('Réduire'));
+    await tap(find.text('Série 1 sur 3'));
+    expect(find.text('Exercice 3 sur 6'), findsOneWidget);
+    expect(store.program('prog_beginner')!.completedSets, 3);
+    await tap(find.text('Terminer'));
+    await tap(find.text('Enregistrer'));
+    expect(store.sessions.single.durationMinutes, 5);
+    expect(find.text('Bonjour Test'), findsOneWidget);
+    await tap(find.text('Programmes'));
 
     // Deux séances personnelles
     for (final name in ['Push', 'Pull']) {

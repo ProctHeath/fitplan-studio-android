@@ -144,6 +144,9 @@ extension IconStyle on ProgramIcon {
 extension ProgramStyleColors on ProgramStyle {
   IconData get iconData => icon.data;
   Color get color => tint.color;
+
+  /// Le repos doit toujours se distinguer de l'effort.
+  Color get restColor => tint == ProgramTint.orange ? AppColors.blue : AppColors.burned;
 }
 
 extension MealStyle on MealType {
