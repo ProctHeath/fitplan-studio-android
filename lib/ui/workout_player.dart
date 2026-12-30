@@ -7,6 +7,8 @@ import '../logic/workout.dart';
 import 'components.dart';
 import 'effects.dart';
 import 'finish_sheet.dart';
+import 'session_detail.dart';
+import 'set_adjuster.dart';
 import 'theme.dart';
 import 'workout_sets.dart';
 
@@ -89,7 +91,7 @@ class _WorkoutPlayerScreenState extends State<WorkoutPlayerScreen> {
   /// Le bouton reste à la même place d'une étape à l'autre : un double appui n'en saute pas une.
   VoidCallback _once(VoidCallback action) => () {
     final now = DateTime.now();
-    if (now.difference(_lastTap) < const Duration(milliseconds: 600)) return;
+    if (now.difference(_lastTap) < const Duration(milliseconds: 400)) return;
     _lastTap = now;
     HapticFeedback.mediumImpact();
     action();
@@ -155,31 +157,37 @@ class _WorkoutPlayerScreenState extends State<WorkoutPlayerScreen> {
         actions: [TextButton(onPressed: () => _finish(store, program), child: const Text('Terminer'))],
       ),
       bottomNavigationBar: _controls(store, program, exercise, kind, tint),
-      body: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 400),
+      body: Column(
+        children: [
+          if (exercise != null) _ExerciseStrip(program: program, currentId: exercise.id),
+          Expanded(child: _pages(store, program, exercise, kind, tint, page)),
+        ],
+      ),
+    );
+  }
+
+  Widget _pages(Store store, WorkoutProgram program, Exercise? exercise, _Kind kind, Color tint, Key page) =>
+      AnimatedSwitcher(
+        duration: const Duration(milliseconds: 320),
         switchInCurve: Curves.easeOutCubic,
         switchOutCurve: Curves.easeInCubic,
-        transitionBuilder: (child, animation) => FadeTransition(
-          opacity: animation,
-          child: SlideTransition(
-            position: Tween(begin: Offset(child.key == page ? 1 : -1, 0), end: Offset.zero).animate(animation),
-            child: child,
-          ),
+        // Sans fondu : rendre toute une page transparente coûte cher, et elle sort de l'écran de toute façon.
+        transitionBuilder: (child, animation) => SlideTransition(
+          position: Tween(begin: Offset(child.key == page ? 1 : -1, 0), end: Offset.zero).animate(animation),
+          child: child,
         ),
         child: SizedBox.expand(
           key: page,
           child: Center(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
               child: exercise == null
                   ? _Done(program: program, minutes: store.suggestedMinutes(program), weight: store.weight)
-                  : _Stage(program: program, exercise: exercise, workout: workout, kind: kind, tint: tint),
+                  : _Stage(store: store, program: program, exercise: exercise, kind: kind, tint: tint),
             ),
           ),
         ),
-      ),
-    );
-  }
+      );
 
   Widget _controls(Store store, WorkoutProgram program, Exercise? exercise, _Kind kind, Color tint) {
     Widget button(String label, VoidCallback action, {Color? color}) => Expanded(
@@ -247,20 +255,107 @@ class _WorkoutPlayerScreenState extends State<WorkoutPlayerScreen> {
   }
 }
 
+/// Tous les exercices de la séance et leur avancement. Toucher un exercice y va directement.
+class _ExerciseStrip extends StatefulWidget {
+  const _ExerciseStrip({required this.program, required this.currentId});
+
+  final WorkoutProgram program;
+  final String currentId;
+
+  @override
+  State<_ExerciseStrip> createState() => _ExerciseStripState();
+}
+
+class _ExerciseStripState extends State<_ExerciseStrip> {
+  final _current = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    _show();
+  }
+
+  @override
+  void didUpdateWidget(_ExerciseStrip old) {
+    super.didUpdateWidget(old);
+    if (old.currentId != widget.currentId) _show();
+  }
+
+  void _show() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    final context = _current.currentContext;
+    if (context == null) return;
+    Scrollable.ensureVisible(
+      context,
+      alignment: 0.5,
+      duration: const Duration(milliseconds: 350),
+      curve: Curves.easeOutCubic,
+    );
+  });
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    scrollDirection: Axis.horizontal,
+    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+    child: Row(spacing: 8, children: [for (final exercise in widget.program.exercises) _chip(context, exercise)]),
+  );
+
+  Widget _chip(BuildContext context, Exercise exercise) {
+    final current = exercise.id == widget.currentId;
+    final color = widget.program.style.color;
+    final foreground = current || !exercise.isCompleted ? Colors.white : color;
+    return Semantics(
+      key: current ? _current : null,
+      button: true,
+      selected: current,
+      child: Material(
+        color: current ? color : Colors.white.withValues(alpha: 0.1),
+        shape: const StadiumBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => exercise.isCompleted
+              ? open(context, const WorkoutSetsScreen())
+              : context.read<Store>().selectExercise(exercise.id),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Row(
+              children: [
+                Text(
+                  exercise.name,
+                  style: TextStyle(color: foreground, fontWeight: current ? FontWeight.w600 : null),
+                ),
+                const SizedBox(width: 6),
+                if (exercise.isCompleted)
+                  Icon(Icons.check, size: 16, color: foreground, semanticLabel: 'terminé')
+                else
+                  Text(
+                    '${exercise.completedSets}/${exercise.sets}',
+                    style: TextStyle(color: foreground.withValues(alpha: 0.75)),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _Stage extends StatelessWidget {
   const _Stage({
+    required this.store,
     required this.program,
     required this.exercise,
-    required this.workout,
     required this.kind,
     required this.tint,
   });
 
+  final Store store;
   final WorkoutProgram program;
   final Exercise exercise;
-  final ActiveWorkout workout;
   final _Kind kind;
   final Color tint;
+
+  ActiveWorkout get workout => store.workout!;
 
   static const _soft = TextStyle(fontSize: 15, color: AppColors.secondary);
 
@@ -299,7 +394,9 @@ class _Stage extends StatelessWidget {
     ),
     const SizedBox(height: 26),
     _SetBadges(exercise: exercise, color: tint, staggered: true),
-    if (exercise.notes != null) ...[const SizedBox(height: 26), Text(exercise.notes!, style: _soft)],
+    const SizedBox(height: 22),
+    ..._lastPerformance,
+    if (exercise.notes != null) ...[const SizedBox(height: 12), Text(exercise.notes!, style: _soft)],
     ..._overtime,
   ];
 
@@ -311,14 +408,23 @@ class _Stage extends StatelessWidget {
     ),
     const SizedBox(height: 4),
     Text(
-      exercise.setLabel,
+      [exercise.setLabel, ?store.entry(exercise).weightLabel].join(' · '),
       style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: tint),
     ),
-    const SizedBox(height: 26),
+    ..._lastPerformance,
+    const SizedBox(height: 18),
     _Dial(exercise: exercise, workout: workout, working: kind == _Kind.work, tint: tint),
-    const SizedBox(height: 26),
+    const SizedBox(height: 18),
+    SetAdjuster(
+      unit: exercise.unit,
+      tint: tint,
+      showsAmount: exercise.unit == ExerciseUnit.reps,
+      log: store.entry(exercise),
+      onChanged: store.setEntry,
+    ),
+    const SizedBox(height: 18),
     _SetBadges(exercise: exercise, color: tint),
-    const SizedBox(height: 24),
+    const SizedBox(height: 14),
     // Hauteur fixe : rien ne bouge quand la série démarre.
     ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 50),
@@ -331,7 +437,7 @@ class _Stage extends StatelessWidget {
             Text(
               exercise.notes ??
                   (workout.endsAt == null
-                      ? 'Prends ton temps, puis valide ta série.'
+                      ? 'Ajuste si tu en fais plus ou moins.'
                       : "Mets-toi en place et tiens jusqu'au bout !"),
               textAlign: TextAlign.center,
               style: _soft,
@@ -342,10 +448,24 @@ class _Stage extends StatelessWidget {
   ];
 
   List<Widget> get _rest => [
-    const Text('Repos', style: TextStyle(fontSize: 23, fontWeight: FontWeight.w700)),
-    const SizedBox(height: 26),
     _Dial(exercise: exercise, workout: workout, working: false, tint: tint),
-    const SizedBox(height: 22),
+    const SizedBox(height: 16),
+    if (store.lastSetExercise case final last?) ...[
+      Text(
+        'Ta série ${last.logs.length}${last.id == exercise.id ? '' : ' · ${last.name}'}',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: _soft,
+      ),
+      const SizedBox(height: 8),
+      SetAdjuster(
+        unit: last.unit,
+        tint: tint,
+        log: last.logs.last,
+        onChanged: (log) => store.updateLog(program.id, last.id, last.logs.length - 1, log),
+      ),
+      const SizedBox(height: 18),
+    ],
     Text(exercise.completedSets > 0 ? 'Ensuite' : 'Exercice suivant', style: _soft),
     const SizedBox(height: 6),
     Text(
@@ -357,6 +477,13 @@ class _Stage extends StatelessWidget {
     Text('${exercise.setLabel} · ${exercise.amountLabel}', style: _soft),
     const SizedBox(height: 20),
     _SetBadges(exercise: exercise, color: program.style.color),
+  ];
+
+  List<Widget> get _lastPerformance => [
+    if (store.lastPerformances[exercise.key] case final last?) ...[
+      const SizedBox(height: 4),
+      Text('Dernière fois : ${last.summary}', textAlign: TextAlign.center, style: _soft),
+    ],
   ];
 
   /// Temps écoulé depuis la fin du repos.
@@ -386,7 +513,7 @@ class _Dial extends StatelessWidget {
     final endsAt = workout.endsAt;
     final wait = workout.countdownStart?.difference(DateTime.now()) ?? Duration.zero;
     return SizedBox.square(
-      dimension: 264,
+      dimension: 216,
       child: Stack(
         alignment: Alignment.center,
         clipBehavior: Clip.none,
@@ -394,16 +521,26 @@ class _Dial extends StatelessWidget {
           if (endsAt != null)
             CountdownRing(endsAt: endsAt, seconds: workout.seconds, color: tint)
           else
-            Ring(progress: working ? 1 : 0, color: tint, width: 18),
+            Ring(progress: working ? 1 : 0, color: tint, width: 16),
           if (working)
             Positioned.fill(
               child: LaunchBurst(key: ValueKey(endsAt), color: tint, delay: wait.isNegative ? Duration.zero : wait),
             ),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 36),
+            padding: const EdgeInsets.symmetric(horizontal: 28),
             child: endsAt == null
                 ? PopIn(key: ValueKey(working), child: _bigText(exercise.amountLabel))
-                : Ticking(builder: (now) => _clock(endsAt, now)),
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (workout.phase == WorkoutPhase.rest)
+                        Text(
+                          'Repos',
+                          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: tint),
+                        ),
+                      Ticking(builder: (now) => _clock(endsAt, now)),
+                    ],
+                  ),
           ),
         ],
       ),
@@ -419,7 +556,7 @@ class _Dial extends StatelessWidget {
       key: ValueKey(wait),
       child: Text(
         '$wait',
-        style: TextStyle(fontSize: 124, height: 1, fontWeight: FontWeight.w800, color: tint),
+        style: TextStyle(fontSize: 104, height: 1, fontWeight: FontWeight.w800, color: tint),
       ),
     );
   }
@@ -429,7 +566,7 @@ class _Dial extends StatelessWidget {
     child: Text(
       text,
       maxLines: 1,
-      style: const TextStyle(fontSize: 60, fontWeight: FontWeight.w600, fontFeatures: [FontFeature.tabularFigures()]),
+      style: const TextStyle(fontSize: 52, fontWeight: FontWeight.w600, fontFeatures: [FontFeature.tabularFigures()]),
     ),
   );
 }
@@ -472,8 +609,8 @@ class _SetBadges extends StatelessWidget {
     final current = index == exercise.completedSets;
     return AnimatedContainer(
       duration: const Duration(milliseconds: 250),
-      width: current ? 48 : 42,
-      height: current ? 48 : 42,
+      width: current ? 44 : 38,
+      height: current ? 44 : 38,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
@@ -505,7 +642,7 @@ class _Done extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     children: [
       SizedBox.square(
-        dimension: 220,
+        dimension: 130,
         child: Stack(
           alignment: Alignment.center,
           children: [
@@ -514,25 +651,44 @@ class _Done extends StatelessWidget {
               duration: const Duration(milliseconds: 800),
               curve: Curves.easeInOut,
               builder: (_, value, _) =>
-                  Ring(progress: value, color: AppColors.workouts, width: 18, duration: Duration.zero),
+                  Ring(progress: value, color: AppColors.workouts, width: 12, duration: Duration.zero),
             ),
             const PopIn(
               delay: Duration(milliseconds: 450),
-              child: Icon(Icons.check, size: 120, color: AppColors.workouts),
+              child: Icon(Icons.check, size: 72, color: AppColors.workouts),
             ),
           ],
         ),
       ),
-      const SizedBox(height: 28),
-      const Text('Bravo !', style: TextStyle(fontSize: 42, fontWeight: FontWeight.w700)),
+      const SizedBox(height: 16),
+      const Text('Bravo !', style: TextStyle(fontSize: 36, fontWeight: FontWeight.w700)),
       const Text('Séance terminée', style: TextStyle(fontSize: 20, color: AppColors.secondary)),
-      const SizedBox(height: 28),
+      const SizedBox(height: 20),
       Row(
         children: [
           _fact('Durée', Format.duration(minutes)),
           _fact('Séries', '${program.completedSets}'),
-          _fact('Dépense', '${program.calories(weight: weight, minutes: minutes)} kcal'),
+          _fact('Dépense', '${program.burnedCalories(weight)} kcal'),
         ],
+      ),
+      const SizedBox(height: 20),
+      Material(
+        color: Colors.white.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(24),
+        child: Column(
+          children: [
+            for (final (i, exercise) in program.exercises.indexed) ...[
+              if (i > 0) const Divider(indent: 18, endIndent: 18),
+              MergeSemantics(
+                child: ListTile(
+                  leading: ReachedIcon(isReached: exercise.log.isReached),
+                  title: Text(exercise.name),
+                  subtitle: Text(exercise.log.summary),
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     ],
   );

@@ -203,7 +203,7 @@ class LaunchOverlay extends StatefulWidget {
 }
 
 class _LaunchOverlayState extends State<LaunchOverlay> with SingleTickerProviderStateMixin {
-  late final _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 1300))
+  late final _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 850))
     ..forward().whenComplete(widget.onEnd);
 
   @override

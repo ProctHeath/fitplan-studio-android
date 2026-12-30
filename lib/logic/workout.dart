@@ -8,6 +8,120 @@ enum ExerciseUnit {
 
   const ExerciseUnit(this.label);
   final String label;
+
+  String amount(int value) => switch (this) {
+    reps => '$value rép.',
+    seconds => '$value s',
+    minutes => '$value min',
+  };
+
+  /// Durée d'effort, à 3 s par répétition.
+  int effort(int value) => switch (this) {
+    reps => value * 3,
+    seconds => value,
+    minutes => value * 60,
+  };
+}
+
+/// Ce qui a vraiment été fait pendant une série.
+class SetLog {
+  const SetLog(this.reps, [this.weight]);
+
+  /// Quantité faite, dans l'unité de l'exercice.
+  final int reps;
+
+  /// Charge en kilos, ou `null` sans poids.
+  final double? weight;
+
+  static const weightStep = 2.5;
+
+  /// Un poids sans zéro inutile : « 60 », « 62,5 ».
+  static String number(double value) {
+    final rounded = (value * 100).round() / 100;
+    return (rounded == rounded.roundToDouble() ? '${rounded.round()}' : '$rounded').replaceAll('.', ',');
+  }
+
+  String? get weightLabel => weight == null ? null : '${number(weight!)} kg';
+
+  String label(ExerciseUnit unit) => [unit.amount(reps), ?weightLabel].join(' · ');
+
+  factory SetLog.fromJson(Map<String, dynamic> json) =>
+      SetLog(json['reps'] as int, (json['weight'] as num?)?.toDouble());
+
+  Map<String, dynamic> toJson() => {'reps': reps, 'weight': ?weight};
+
+  @override
+  bool operator ==(Object other) => other is SetLog && other.reps == reps && other.weight == weight;
+
+  @override
+  int get hashCode => Object.hash(reps, weight);
+
+  @override
+  String toString() => 'SetLog($reps, $weight)';
+}
+
+/// Un exercice dans une séance enregistrée : ce qui était prévu et chaque série faite.
+class ExerciseLog {
+  const ExerciseLog({
+    required this.id,
+    required this.name,
+    required this.unit,
+    required this.target,
+    required this.plannedSets,
+    required this.sets,
+  });
+
+  final String id;
+  final String name;
+  final ExerciseUnit unit;
+  final int target;
+  final int plannedSets;
+  final List<SetLog> sets;
+
+  /// Retrouve le même exercice d'une séance à l'autre.
+  String get key => name.trim().toLowerCase() + unit.name;
+
+  /// Toutes les séries prévues sont faites, avec au moins la quantité prévue.
+  bool get isReached => sets.length >= plannedSets && sets.every((s) => s.reps >= target);
+
+  /// « 4 × 10 rép. · 60 kg », « 10, 10, 8 rép. · 60 kg », ou « 8, 8 rép. à 62,5 kg, puis 10 rép. à 60 kg ».
+  String get summary {
+    if (sets.isEmpty) return 'Pas fait';
+    if (sets.length > 1 && sets.every((s) => s == sets.first)) return '${sets.length} × ${sets.first.label(unit)}';
+    // Les séries qui se suivent au même poids sont regroupées.
+    final groups = <(String?, List<int>)>[];
+    for (final set in sets) {
+      if (groups.isNotEmpty && groups.last.$1 == set.weightLabel) {
+        groups.last.$2.add(set.reps);
+      } else {
+        groups.add((set.weightLabel, [set.reps]));
+      }
+    }
+    String amounts(List<int> list) =>
+        [...list.take(list.length - 1).map((n) => '$n'), unit.amount(list.last)].join(', ');
+    if (groups.length == 1) return [amounts(groups.first.$2), ?groups.first.$1].join(' · ');
+    return [
+      for (final (weight, list) in groups) '${amounts(list)} ${weight == null ? 'sans poids' : 'à $weight'}',
+    ].join(', puis ');
+  }
+
+  factory ExerciseLog.fromJson(Map<String, dynamic> json) => ExerciseLog(
+    id: json['id'] as String,
+    name: json['name'] as String,
+    unit: ExerciseUnit.values.asNameMap()[json['unit']] ?? ExerciseUnit.reps,
+    target: json['target'] as int,
+    plannedSets: json['plannedSets'] as int,
+    sets: [for (final s in json['sets'] as List) SetLog.fromJson(s as Map<String, dynamic>)],
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'unit': unit.name,
+    'target': target,
+    'plannedSets': plannedSets,
+    'sets': [for (final s in sets) s.toJson()],
+  };
 }
 
 class Exercise {
@@ -19,6 +133,7 @@ class Exercise {
     this.unit = ExerciseUnit.reps,
     required this.restSeconds,
     this.completedSets = 0,
+    this.logs = const [],
     this.notes,
   });
 
@@ -31,26 +146,29 @@ class Exercise {
   final ExerciseUnit unit;
   final int restSeconds;
   final int completedSets;
+
+  /// Une entrée par série faite.
+  final List<SetLog> logs;
   final String? notes;
 
   bool get isCompleted => completedSets >= sets;
 
   /// Durée d'effort d'une série, ou `null` pour un exercice compté en répétitions.
-  int? get workSeconds => switch (unit) {
-    ExerciseUnit.reps => null,
-    ExerciseUnit.seconds => reps,
-    ExerciseUnit.minutes => reps * 60,
-  };
+  int? get workSeconds => unit == ExerciseUnit.reps ? null : unit.effort(reps);
+
+  /// Retrouve le même exercice d'une séance à l'autre.
+  String get key => log.key;
+
+  ExerciseLog get log => ExerciseLog(id: id, name: name, unit: unit, target: reps, plannedSets: sets, sets: logs);
+
+  /// Part d'effort et de repos prévu d'une série.
+  double setSeconds(int amount) => unit.effort(amount) + (sets - 1) * restSeconds / sets;
 
   /// La prochaine série à faire.
   String get setLabel =>
       sets > 1 ? 'Série ${completedSets < sets ? completedSets + 1 : sets} sur $sets' : 'Série unique';
 
-  String get amountLabel => switch (unit) {
-    ExerciseUnit.reps => '$reps rép.',
-    ExerciseUnit.seconds => '$reps s',
-    ExerciseUnit.minutes => '$reps min',
-  };
+  String get amountLabel => unit.amount(reps);
 
   String get summary {
     final amount = sets > 1 ? '$sets × $amountLabel' : amountLabel;
@@ -58,16 +176,25 @@ class Exercise {
   }
 
   /// Estimation effort + repos, à 3 s par répétition.
-  int get estimatedSeconds => sets * (workSeconds ?? reps * 3) + (sets > 1 ? sets - 1 : 0) * restSeconds;
+  int get estimatedSeconds => sets * unit.effort(reps) + (sets > 1 ? sets - 1 : 0) * restSeconds;
 
-  Exercise withCompletedSets(int count) => Exercise(
+  /// Les séries ajoutées reçoivent `log`, celles retirées perdent leur résultat.
+  Exercise withCompletedSets(int count, [SetLog? log]) {
+    final done = count.clamp(0, sets);
+    return _withLogs([...logs.take(done), for (var i = logs.length; i < done; i++) log ?? SetLog(reps)]);
+  }
+
+  Exercise withLog(int index, SetLog log) => _withLogs([for (final (i, old) in logs.indexed) i == index ? log : old]);
+
+  Exercise _withLogs(List<SetLog> logs) => Exercise(
     id: id,
     name: name,
     sets: sets,
     reps: reps,
     unit: unit,
     restSeconds: restSeconds,
-    completedSets: count.clamp(0, sets),
+    completedSets: logs.length,
+    logs: logs,
     notes: notes,
   );
 
@@ -79,12 +206,9 @@ class Exercise {
     reps: json['reps'] as int,
     unit: ExerciseUnit.values.asNameMap()[json['unit']] ?? ExerciseUnit.reps,
     restSeconds: json['restSeconds'] as int,
-    completedSets: (json['completedSets'] as int? ?? (json['isCompleted'] == true ? json['sets'] as int : 0)).clamp(
-      0,
-      json['sets'] as int,
-    ),
+    logs: [for (final s in json['logs'] as List? ?? const []) SetLog.fromJson(s as Map<String, dynamic>)],
     notes: json['notes'] as String?,
-  );
+  ).withCompletedSets(json['completedSets'] as int? ?? (json['isCompleted'] == true ? json['sets'] as int : 0));
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -94,6 +218,7 @@ class Exercise {
     'unit': unit.name,
     'restSeconds': restSeconds,
     'completedSets': completedSets,
+    'logs': [for (final s in logs) s.toJson()],
     if (notes != null) 'notes': notes,
   };
 }
@@ -225,8 +350,20 @@ class WorkoutProgram {
     return minutes < 5 ? 5 : minutes;
   }
 
-  int calories({required double weight, required int minutes}) =>
-      Energy.burned(met: category.met, weight: weight, minutes: minutes.toDouble()).round();
+  /// Dépense d'une séance faite comme prévu.
+  int plannedCalories(double weight) =>
+      Energy.burned(met: category.met, weight: weight, minutes: plannedMinutes.toDouble()).round();
+
+  /// Travail fait par rapport au travail prévu : répétitions réelles et repos prévu.
+  double get effortRate {
+    final planned = exercises.fold(0.0, (sum, e) => sum + e.sets * e.setSeconds(e.reps));
+    final done = exercises.fold(0.0, (sum, e) => e.logs.fold(sum, (sum, s) => sum + e.setSeconds(s.reps)));
+    return planned > 0 ? done / planned : 0;
+  }
+
+  /// Dépense des séries faites. Traîner entre deux séries ne la change pas.
+  int burnedCalories(double weight) =>
+      Energy.burned(met: category.met, weight: weight, minutes: plannedMinutes * effortRate).round();
 
   WorkoutProgram copyWith({String? name, ProgramStyle? style, List<Exercise>? exercises}) => WorkoutProgram(
     id: id,
@@ -251,6 +388,7 @@ class WorkoutSession {
     required this.totalExercises,
     required this.caloriesBurned,
     required this.durationMinutes,
+    this.exercises,
   });
 
   final String id;
@@ -262,6 +400,9 @@ class WorkoutSession {
   final int caloriesBurned;
   final int durationMinutes;
 
+  /// Détail des séries, absent des séances enregistrées avant la version 2.3.
+  final List<ExerciseLog>? exercises;
+
   factory WorkoutSession.fromJson(Map<String, dynamic> json) => WorkoutSession(
     id: json['id'] as String,
     date: DateTime.parse(json['date'] as String),
@@ -271,6 +412,9 @@ class WorkoutSession {
     totalExercises: json['totalExercises'] as int,
     caloriesBurned: json['caloriesBurned'] as int,
     durationMinutes: json['durationMinutes'] as int,
+    exercises: json['exercises'] == null
+        ? null
+        : [for (final e in json['exercises'] as List) ExerciseLog.fromJson(e as Map<String, dynamic>)],
   );
 
   Map<String, dynamic> toJson() => {
@@ -282,6 +426,7 @@ class WorkoutSession {
     'totalExercises': totalExercises,
     'caloriesBurned': caloriesBurned,
     'durationMinutes': durationMinutes,
+    if (exercises != null) 'exercises': [for (final e in exercises!) e.toJson()],
   };
 }
 
@@ -300,6 +445,8 @@ class ActiveWorkout {
     this.endsAt,
     this.seconds = 0,
     this.restEndedAt,
+    this.draft,
+    this.lastExerciseId,
   });
 
   final String programId;
@@ -314,16 +461,25 @@ class ActiveWorkout {
   /// Fin du dernier repos, tant que la série suivante n'est pas lancée.
   final DateTime? restEndedAt;
 
+  /// Résultat réglé pour la série à faire.
+  final SetLog? draft;
+
+  /// Exercice de la dernière série validée, pour la corriger pendant le repos.
+  final String? lastExerciseId;
+
   DateTime? get countdownStart => endsAt?.subtract(Duration(seconds: seconds));
 
-  ActiveWorkout on(String? exerciseId) => ActiveWorkout(
+  /// Changer d'exercice oublie le réglage en cours.
+  ActiveWorkout on(String? id) => ActiveWorkout(
     programId: programId,
     startedAt: startedAt,
-    exerciseId: exerciseId,
+    exerciseId: id,
     phase: phase,
     endsAt: endsAt,
     seconds: seconds,
     restEndedAt: restEndedAt,
+    draft: id == exerciseId ? draft : null,
+    lastExerciseId: lastExerciseId,
   );
 
   ActiveWorkout to(WorkoutPhase phase, {DateTime? endsAt, int seconds = 0, DateTime? restEndedAt}) => ActiveWorkout(
@@ -334,6 +490,20 @@ class ActiveWorkout {
     endsAt: endsAt,
     seconds: seconds,
     restEndedAt: restEndedAt,
+    draft: draft,
+    lastExerciseId: lastExerciseId,
+  );
+
+  ActiveWorkout noting(SetLog? draft, {required String? lastExerciseId}) => ActiveWorkout(
+    programId: programId,
+    startedAt: startedAt,
+    exerciseId: exerciseId,
+    phase: phase,
+    endsAt: endsAt,
+    seconds: seconds,
+    restEndedAt: restEndedAt,
+    draft: draft,
+    lastExerciseId: lastExerciseId,
   );
 
   factory ActiveWorkout.fromJson(Map<String, dynamic> json) {
@@ -346,6 +516,8 @@ class ActiveWorkout {
       endsAt: date('endsAt'),
       seconds: json['seconds'] as int? ?? 0,
       restEndedAt: date('restEndedAt'),
+      draft: json['draft'] == null ? null : SetLog.fromJson(json['draft'] as Map<String, dynamic>),
+      lastExerciseId: json['lastExerciseId'] as String?,
     );
   }
 
@@ -357,6 +529,8 @@ class ActiveWorkout {
     'endsAt': endsAt?.toIso8601String(),
     'seconds': seconds,
     'restEndedAt': restEndedAt?.toIso8601String(),
+    'draft': draft?.toJson(),
+    'lastExerciseId': lastExerciseId,
   };
 }
 

@@ -285,7 +285,8 @@ void main() {
       expect(store.todayNutrients.calories, closeTo(165, 0.001));
       store.setCompletedSets('prog_beginner', 'e1', 3);
       store.finishWorkout('prog_beginner', minutes: 30, date: now);
-      expect(store.sessions.single.caloriesBurned, 140);
+      // 210 s faites sur 1 473 prévues en 30 min, à 3,8 MET.
+      expect(store.sessions.single.caloriesBurned, 20);
       expect(store.program('prog_beginner')!.completedSets, 0);
       await storage.flush();
 
@@ -350,6 +351,145 @@ void main() {
       store.finishWorkout(id, minutes: 30, date: now);
       expect((store.workout, store.program(id)!.completedSets, store.sessions.single.programName), (null, 0, 'Push'));
       await storage.flush();
+    });
+
+    test('séries réelles, poids et dernière séance', () async {
+      final storage = Storage(directory);
+      var store = await Store.open(storage, now: now);
+      store.saveProfile(person());
+      final id = store.createProgram('Push');
+      const bench = Exercise(id: 'a', name: 'Développé couché', sets: 3, reps: 10, restSeconds: 90);
+      const plank = Exercise(id: 'b', name: 'Gainage', sets: 1, reps: 30, unit: ExerciseUnit.seconds, restSeconds: 0);
+      store
+        ..addExercise(id, bench)
+        ..addExercise(id, plank)
+        ..startWorkout(id, at: now)
+        ..startSet(at: now);
+      Exercise current() => store.program(id)!.exercise('a')!;
+      expect(store.entry(current()), const SetLog(10));
+      store
+        ..setEntry(const SetLog(8, 62.5))
+        ..finishSet(at: now);
+      expect(current().logs, const [SetLog(8, 62.5)]);
+      expect(store.entry(current()), const SetLog(8, 62.5), reason: 'reprend la série précédente');
+      store.updateLog(id, 'a', 0, const SetLog(9, 60));
+      expect((store.lastSetExercise!.logs.last, store.workout!.phase), (const SetLog(9, 60), WorkoutPhase.rest));
+
+      // Une coupure de l'app garde le réglage et les séries.
+      store.setEntry(const SetLog(12, 60));
+      await storage.flush();
+      store = await Store.open(storage, now: now);
+      expect((store.entry(current()), current().logs.single), (const SetLog(12, 60), const SetLog(9, 60)));
+
+      store
+        ..skipRest(at: now)
+        ..finishSet(at: now)
+        ..setCompletedSets(id, 'a', 3, at: now);
+      expect(current().logs, const [SetLog(9, 60), SetLog(12, 60), SetLog(12, 60)]);
+      store
+        ..selectExercise('b')
+        ..skipRest(at: now)
+        ..startSet(at: now)
+        ..finishSet(at: now.add(const Duration(seconds: 13)));
+      expect(store.program(id)!.exercise('b')!.logs, const [SetLog(10)], reason: 'temps vraiment tenu');
+
+      // 33 répétitions et 180 s de repos, puis 10 s : 289 s faites sur 300 prévues.
+      final program = store.program(id)!;
+      expect(program.effortRate, closeTo(289 / 300, 1e-9));
+      expect(program.burnedCalories(70), (5 * 3.5 * 70 / 200 * program.plannedMinutes * 289 / 300).round());
+      store.finishWorkout(id, minutes: 200, date: now);
+      expect(store.sessions.single.caloriesBurned, program.burnedCalories(70), reason: 'la durée ne compte pas');
+      await storage.flush();
+
+      store = await Store.open(storage, now: now);
+      final log = store.sessions.single.exercises!.first;
+      expect((log.summary, log.isReached), ('9, 12, 12 rép. · 60 kg', false));
+      expect(store.lastPerformances[bench.key]!.summary, log.summary);
+      expect(store.entry(current()), const SetLog(9, 60), reason: 'reprend la dernière séance');
+      expect(store.entry(bench.withCompletedSets(0)), const SetLog(9, 60));
+      const harder = Exercise(id: 'c', name: 'développé couché ', sets: 3, reps: 12, restSeconds: 90);
+      expect(store.entry(harder), const SetLog(12, 60), reason: 'nouvel objectif, même poids');
+      expect(store.entry(plank), const SetLog(30), reason: 'une durée se mesure');
+      store.deleteSession(store.sessions.single.id);
+      expect(store.lastPerformances, isEmpty);
+      await storage.flush();
+    });
+
+    test('une séance complète dépense ce qui était annoncé', () {
+      for (final p in ProgramLibrary.all) {
+        final done = p.copyWith(exercises: [for (final e in p.exercises) e.withCompletedSets(e.sets)]);
+        expect(done.burnedCalories(70), p.plannedCalories(70), reason: p.name);
+        expect(p.burnedCalories(70), 0);
+      }
+    });
+
+    test('résumé des séries', () {
+      String summary(List<SetLog> sets) =>
+          ExerciseLog(id: 'a', name: 'A', unit: ExerciseUnit.reps, target: 10, plannedSets: 4, sets: sets).summary;
+      expect(summary([]), 'Pas fait');
+      expect(summary(const [SetLog(10, 60), SetLog(10, 60)]), '2 × 10 rép. · 60 kg');
+      expect(summary(const [SetLog(10), SetLog(8)]), '10, 8 rép.');
+      expect(
+        summary(const [SetLog(10, 50), SetLog(9, 50), SetLog(8, 61.25), SetLog(5)]),
+        '10, 9 rép. à 50 kg, puis 8 rép. à 61,25 kg, puis 5 rép. sans poids',
+      );
+    });
+
+    test('ordre et ajout rapide des exercices', () async {
+      final storage = Storage(directory);
+      final store = await Store.open(storage, now: now);
+      final id = store.createProgram('Push');
+      expect(store.exerciseTemplate(id), isNull);
+      for (final name in ['a', 'b', 'c']) {
+        store.addExercise(id, Exercise(id: name, name: name, sets: 4, reps: 8, restSeconds: 75));
+      }
+      expect((store.exerciseTemplate(id)!.sets, store.exerciseTemplate(store.createProgram('Pull'))!.reps), (4, 8));
+      String order(String id) => store.program(id)!.exercises.map((e) => e.id).join();
+      store
+        ..setCompletedSets(id, 'b', 1)
+        ..moveExercise(id, 0, 2);
+      expect((order(id), store.currentExercise!.id), ('bca', 'b'));
+      expect(store.program(id)!.exercise('b')!.logs.length, 1);
+      store.moveExercise(id, 2, 0);
+      expect(order(id), 'abc');
+      final before = order('prog_beginner');
+      store.moveExercise('prog_beginner', 0, 2);
+      expect(order('prog_beginner'), before, reason: 'un programme intégré garde son ordre');
+      await storage.flush();
+    });
+
+    test('sauvegardes de la version 2.2', () async {
+      final exercise = {'id': 'z', 'name': 'Perso', 'sets': 3, 'reps': 8, 'restSeconds': 30, 'completedSets': 2};
+      void write(String name, Object json) => File('${directory.path}/$name.json').writeAsStringSync(jsonEncode(json));
+      write('programs', [
+        {
+          'id': 'p',
+          'name': 'Push',
+          'isCustom': true,
+          'exercises': [exercise],
+        },
+        {
+          'id': 'prog_beginner',
+          'exercises': [
+            {...exercise, 'id': 'e1'},
+          ],
+        },
+      ]);
+      write('sessions', [session(now).toJson()]);
+      write('workout', {
+        'programId': 'p',
+        'startedAt': now.toIso8601String(),
+        'exerciseId': 'z',
+        'phase': 'ready',
+        'endsAt': null,
+        'seconds': 0,
+        'restEndedAt': null,
+      });
+      final store = await Store.open(Storage(directory), now: now);
+      expect(store.program('p')!.exercises.single.logs, const [SetLog(8), SetLog(8)]);
+      final e1 = store.program('prog_beginner')!.exercise('e1')!;
+      expect(e1.logs, const [SetLog(8), SetLog(8)]);
+      expect((store.currentExercise!.id, store.sessions.single.exercises), ('z', null));
     });
 
     test('plusieurs séances personnelles', () async {

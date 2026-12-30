@@ -31,6 +31,9 @@ class Store extends ChangeNotifier {
   Nutrients todayNutrients = const Nutrients();
   List<Food> recentFoods = [];
 
+  /// Dernier résultat de chaque exercice, par `Exercise.key`.
+  Map<String, ExerciseLog> lastPerformances = {};
+
   static Future<Store> open(Storage storage, {SharedPreferences? legacy, DateTime? now}) async {
     final store = Store._(storage, legacy, dayOf(now ?? DateTime.now()));
     await store._load(now ?? DateTime.now());
@@ -76,6 +79,7 @@ class Store extends ChangeNotifier {
     plan = profile == null ? null : NutritionPlan(profile!);
     _refreshMeals();
     _refreshStats();
+    _refreshPerformances();
   }
 
   /// Reprend une seule fois les données de l'app 1.x.
@@ -139,7 +143,13 @@ class Store extends ChangeNotifier {
         program.copyWith(
           exercises: [
             for (final e in program.exercises)
-              e.withCompletedSets(old.exercises.where((o) => o.id == e.id).firstOrNull?.completedSets ?? 0),
+              if (old.exercises.where((o) => o.id == e.id).firstOrNull case final done?)
+                done.logs.indexed.fold(
+                  e.withCompletedSets(done.completedSets),
+                  (result, set) => result.withLog(set.$1, set.$2),
+                )
+              else
+                e,
           ],
         )
       else
@@ -208,13 +218,16 @@ class Store extends ChangeNotifier {
   }
 
   /// Une série de plus lance le repos, sauf si c'était la dernière de la séance.
-  void setCompletedSets(String programId, String exerciseId, int count, {DateTime? at}) {
+  void setCompletedSets(String programId, String exerciseId, int count, {SetLog? log, DateTime? at}) {
     final exercise = program(programId)?.exercise(exerciseId);
     if (exercise == null) return;
     final now = at ?? DateTime.now();
     startWorkout(programId, at: now);
+    final result = log ?? entry(exercise);
     final updated = program(programId)!.copyWith(
-      exercises: [for (final e in program(programId)!.exercises) e.id == exerciseId ? e.withCompletedSets(count) : e],
+      exercises: [
+        for (final e in program(programId)!.exercises) e.id == exerciseId ? e.withCompletedSets(count, result) : e,
+      ],
     );
     final next = updated.nextExercise(exerciseId);
     workout =
@@ -225,7 +238,8 @@ class Store extends ChangeNotifier {
                     seconds: exercise.restSeconds,
                   )
                 : workout!.to(WorkoutPhase.ready))
-            .on(next?.id);
+            .on(next?.id)
+            .noting(null, lastExerciseId: count > exercise.completedSets ? exerciseId : null);
     _updateProgram(programId, (_) => updated);
   }
 
@@ -253,8 +267,45 @@ class Store extends ChangeNotifier {
     final exercise = currentExercise;
     if (exercise == null) return;
     if (workout!.phase != WorkoutPhase.lift && workout!.phase != WorkoutPhase.work) return;
-    setCompletedSets(workout!.programId, exercise.id, exercise.completedSets + 1, at: at);
+    var log = entry(exercise);
+    if (workout!.countdownStart case final start?) {
+      // Arrêter avant la fin compte le temps vraiment tenu.
+      final held = ((at ?? DateTime.now()).difference(start).inMilliseconds / 1000).clamp(0, workout!.seconds);
+      final amount = (held / exercise.unit.effort(1)).round();
+      log = SetLog(amount < 1 ? 1 : amount, log.weight);
+    }
+    setCompletedSets(workout!.programId, exercise.id, exercise.completedSets + 1, log: log, at: at);
   }
+
+  /// Résultat proposé pour la prochaine série : réglage en cours, sinon série précédente, sinon dernière séance.
+  SetLog entry(Exercise exercise) {
+    final current = workout;
+    if (current != null && current.exerciseId == exercise.id && current.draft != null) return current.draft!;
+    final last = lastPerformances[exercise.key];
+    final previous = exercise.logs.lastOrNull ?? last?.sets.first;
+    // Une durée se mesure, et un objectif changé remplace l'ancien : seul le poids se reprend.
+    final keepsAmount =
+        exercise.unit == ExerciseUnit.reps && (exercise.logs.isNotEmpty || last?.target == exercise.reps);
+    return SetLog(keepsAmount ? previous!.reps : exercise.reps, previous?.weight);
+  }
+
+  void setEntry(SetLog log) {
+    final current = workout;
+    if (current == null) return;
+    workout = current.noting(log, lastExerciseId: current.lastExerciseId);
+    notifyListeners();
+  }
+
+  /// L'exercice de la série que l'on vient de valider : la dernière de ses `logs`.
+  Exercise? get lastSetExercise {
+    final exercise = program(workout?.programId ?? '')?.exercise(workout?.lastExerciseId);
+    return exercise == null || exercise.logs.isEmpty ? null : exercise;
+  }
+
+  void updateLog(String programId, String exerciseId, int index, SetLog log) => _updateProgram(
+    programId,
+    (p) => p.copyWith(exercises: [for (final e in p.exercises) e.id == exerciseId ? e.withLog(index, log) : e]),
+  );
 
   void extendRest([int seconds = 15]) {
     final current = workout;
@@ -308,8 +359,9 @@ class Store extends ChangeNotifier {
         programName: p.name,
         completedExercises: p.completedCount,
         totalExercises: p.exercises.length,
-        caloriesBurned: p.calories(weight: weight, minutes: minutes),
+        caloriesBurned: p.burnedCalories(weight),
         durationMinutes: minutes,
+        exercises: [for (final e in p.exercises) e.log],
       ),
       ...sessions,
     ];
@@ -360,6 +412,20 @@ class Store extends ChangeNotifier {
     _updateProgram(programId, (p) => p.copyWith(exercises: [...p.exercises, exercise]));
   }
 
+  /// Valeurs proposées pour un nouvel exercice : celles du dernier ajouté.
+  Exercise? exerciseTemplate(String programId) =>
+      program(programId)?.exercises.lastOrNull ??
+      customPrograms.where((p) => p.exercises.isNotEmpty).lastOrNull?.exercises.last;
+
+  /// L'ordre ne se change que dans une séance personnelle, même en cours. `to` est la place finale.
+  void moveExercise(String programId, int from, int to) {
+    final p = program(programId);
+    if (p == null || !p.isCustom) return;
+    final exercises = [...p.exercises];
+    exercises.insert(to, exercises.removeAt(from));
+    _updateProgram(programId, (p) => p.copyWith(exercises: exercises));
+  }
+
   void updateExercise(String programId, Exercise exercise) {
     _updateProgram(
       programId,
@@ -370,7 +436,10 @@ class Store extends ChangeNotifier {
       ),
     );
     if (workout?.programId == programId && workout?.exerciseId == exercise.id) {
-      workout = workout!.to(WorkoutPhase.ready).on(program(programId)!.nextExercise(exercise.id)?.id);
+      workout = workout!
+          .to(WorkoutPhase.ready)
+          .on(program(programId)!.nextExercise(exercise.id)?.id)
+          .noting(null, lastExerciseId: workout!.lastExerciseId);
       notifyListeners();
     }
   }
@@ -478,16 +547,27 @@ class Store extends ChangeNotifier {
   // Mises à jour
 
   void _sessionsChanged() {
-    _storage.write('sessions', [for (final s in sessions) s.toJson()]);
+    _storage.writeList('sessions', sessions, _sessionJson);
     _refreshStats();
+    _refreshPerformances();
     notifyListeners();
   }
 
   void _mealsChanged() {
-    _storage.write('meals', [for (final m in _meals) m.toJson()]);
+    _storage.writeList('meals', [..._meals], _mealJson);
     _refreshMeals();
     _refreshStats();
     notifyListeners();
+  }
+
+  void _refreshPerformances() {
+    lastPerformances = {};
+    // De la plus récente à la plus ancienne : la première trouvée est la bonne.
+    for (final session in sessions) {
+      for (final e in session.exercises ?? const <ExerciseLog>[]) {
+        if (e.sets.isNotEmpty) lastPerformances.putIfAbsent(e.key, () => e);
+      }
+    }
   }
 
   void _refreshStats() => stats = FitnessStats(sessions: sessions, meals: _meals, today: _today);
@@ -509,6 +589,10 @@ class Store extends ChangeNotifier {
     }
   }
 }
+
+Object _sessionJson(WorkoutSession session) => session.toJson();
+
+Object _mealJson(Meal meal) => meal.toJson();
 
 typedef _SavedProgram = ({String id, String name, bool isCustom, ProgramStyle style, List<Exercise> exercises});
 

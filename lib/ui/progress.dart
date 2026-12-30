@@ -3,10 +3,13 @@ import 'package:provider/provider.dart';
 
 import '../logic/store.dart';
 import 'components.dart';
+import 'session_detail.dart';
 import 'theme.dart';
 
 class ProgressScreen extends StatefulWidget {
-  const ProgressScreen({super.key});
+  const ProgressScreen({super.key, required this.store});
+
+  final Store store;
 
   @override
   State<ProgressScreen> createState() => _ProgressScreenState();
@@ -17,7 +20,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final store = context.watch<Store>();
+    final store = widget.store;
     final stats = store.stats;
     final days = _isWeek ? stats.week : stats.month;
     final summary = _isWeek ? stats.weekSummary : stats.monthSummary;
@@ -181,9 +184,12 @@ class SessionHistoryScreen extends StatelessWidget {
                 return DeletableRow(
                   id: session.id,
                   onDelete: () => store.deleteSession(session.id),
-                  child: SessionRow(
-                    session: session,
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  child: InkWell(
+                    onTap: () => open(context, SessionDetailScreen(session: session)),
+                    child: SessionRow(
+                      session: session,
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    ),
                   ),
                 );
               },

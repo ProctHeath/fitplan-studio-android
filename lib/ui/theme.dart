@@ -37,6 +37,7 @@ ThemeData buildTheme() {
   return ThemeData(
     colorScheme: scheme,
     scaffoldBackgroundColor: Colors.black,
+    appBarTheme: const AppBarThemeData(scrolledUnderElevation: 0),
     dividerTheme: const DividerThemeData(color: AppColors.divider, thickness: 0.6, space: 0.6),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(

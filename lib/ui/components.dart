@@ -30,17 +30,59 @@ abstract final class Format {
 
   static String clock(int seconds) => '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
 
-  static String date(String pattern, DateTime date) => DateFormat(pattern, 'fr').format(date);
+  static final _dates = <String, DateFormat>{};
+
+  static String date(String pattern, DateTime date) => (_dates[pattern] ??= DateFormat(pattern, 'fr')).format(date);
 }
 
 extension ProgramFacts on WorkoutProgram {
   String facts(double weight) => exercises.isEmpty
       ? "Aucun exercice pour l'instant"
-      : '${Format.duration(plannedMinutes)} · ${calories(weight: weight, minutes: plannedMinutes)} kcal · $difficulty';
+      : '${Format.duration(plannedMinutes)} · ${plannedCalories(weight)} kcal · $difficulty';
 }
 
 void open(BuildContext context, Widget page) =>
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+
+/// Un onglet caché, ou recouvert par un autre écran, ne se redessine pas à chaque changement :
+/// il se met à jour quand il réapparaît.
+class StoreTab extends StatefulWidget {
+  const StoreTab({super.key, required this.isActive, required this.builder});
+
+  final bool isActive;
+  final Widget Function(Store store) builder;
+
+  @override
+  State<StoreTab> createState() => _StoreTabState();
+}
+
+class _StoreTabState extends State<StoreTab> {
+  late final Store _store = context.read<Store>()..addListener(_onChange);
+  Widget? _page;
+  var _isStale = false;
+  var _isVisible = false;
+
+  void _onChange() {
+    _isStale = true;
+    if (_isVisible) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _store.removeListener(_onChange);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _isVisible = widget.isActive && (ModalRoute.isCurrentOf(context) ?? true);
+    if (_page == null || _isStale && _isVisible) {
+      _page = widget.builder(_store);
+      _isStale = false;
+    }
+    return _page!;
+  }
+}
 
 /// Page à grand titre qui se replie au défilement.
 class LargeTitlePage extends StatelessWidget {

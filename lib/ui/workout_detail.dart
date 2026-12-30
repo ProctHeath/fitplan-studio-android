@@ -8,6 +8,7 @@ import 'components.dart';
 import 'exercise_editor.dart';
 import 'finish_sheet.dart';
 import 'program_editor.dart';
+import 'reorder_exercises.dart';
 import 'theme.dart';
 import 'workout_player.dart';
 import 'workout_sets.dart';
@@ -100,8 +101,17 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
                   ListTile(
                     leading: const Icon(Icons.add_circle, color: AppColors.blue),
                     title: const Text('Créer un exercice', style: TextStyle(color: AppColors.blue)),
-                    onTap: () => open(context, ExerciseEditorScreen(programId: program.id)),
+                    onTap: () => open(
+                      context,
+                      ExerciseEditorScreen(programId: program.id, template: store.exerciseTemplate(program.id)),
+                    ),
                   ),
+                  if (program.exercises.length > 1)
+                    ListTile(
+                      leading: const Icon(Icons.swap_vert_circle, color: AppColors.blue),
+                      title: const Text("Changer l'ordre", style: TextStyle(color: AppColors.blue)),
+                      onTap: () => open(context, ReorderExercisesScreen(programId: program.id)),
+                    ),
                 ],
               ),
             if (suggestions.isNotEmpty)
@@ -140,7 +150,7 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
       Row(
         children: [
           _Fact('Durée', Format.duration(program.plannedMinutes)),
-          _Fact('Dépense', '${program.calories(weight: store.weight, minutes: program.plannedMinutes)} kcal'),
+          _Fact('Dépense', '${program.plannedCalories(store.weight)} kcal'),
           _Fact(
             'Séries',
             program.completedSets > 0 ? '${program.completedSets} / ${program.totalSets}' : '${program.totalSets}',

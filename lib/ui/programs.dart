@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
 import '../logic/program_library.dart';
 import '../logic/store.dart';
@@ -10,10 +9,11 @@ import 'theme.dart';
 import 'workout_detail.dart';
 
 class ProgramsScreen extends StatelessWidget {
-  const ProgramsScreen({super.key});
+  const ProgramsScreen({super.key, required this.store});
+
+  final Store store;
 
   Future<void> _create(BuildContext context) async {
-    final store = context.read<Store>();
     final result = await editProgram(context);
     if (result == null || !context.mounted) return;
     open(context, WorkoutDetailScreen(programId: store.createProgram(result.name, result.style)));
@@ -21,7 +21,6 @@ class ProgramsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final store = context.watch<Store>();
     final recommended = store.recommendedProgram;
     Widget row(WorkoutProgram p) => _ProgramRow(program: p, weight: store.weight);
     return LargeTitlePage(

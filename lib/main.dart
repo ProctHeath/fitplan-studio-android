@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'logic/storage.dart';
 import 'logic/store.dart';
+import 'ui/components.dart';
 import 'ui/effects.dart';
 import 'ui/home.dart';
 import 'ui/nutrition.dart';
@@ -132,10 +133,13 @@ class _MainScreenState extends State<MainScreen> {
       body: IndexedStack(
         index: index,
         children: [
-          HomeScreen(onOpenNutrition: () => _select(2)),
-          const ProgramsScreen(),
-          const NutritionScreen(),
-          const ProgressScreen(),
+          for (final (i, tab) in <Widget Function(Store)>[
+            (store) => HomeScreen(store: store, onOpenNutrition: () => _select(2)),
+            (store) => ProgramsScreen(store: store),
+            (store) => NutritionScreen(store: store),
+            (store) => ProgressScreen(store: store),
+          ].indexed)
+            StoreTab(isActive: i == index, builder: tab),
         ],
       ),
       bottomNavigationBar: Column(

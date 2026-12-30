@@ -57,15 +57,11 @@ class _FinishSheetState extends State<_FinishSheet> {
           step: 5,
           onChanged: (v) => setState(() => _minutes = v),
         ),
-        ValueTile(
-          title: 'Dépense estimée',
-          value: '${p.calories(weight: widget.weight, minutes: _minutes)} kcal',
-          color: AppColors.burned,
-        ),
+        ValueTile(title: 'Dépense estimée', value: '${p.burnedCalories(widget.weight)} kcal', color: AppColors.burned),
         const Padding(
           padding: EdgeInsets.symmetric(horizontal: 18, vertical: 4),
           child: Text(
-            "Calculé avec ton poids, la durée et l'intensité du programme.",
+            "Calculée sur les séries faites et ton poids. Le temps passé entre les séries ne la change pas.",
             style: TextStyle(color: AppColors.secondary, fontSize: 13),
           ),
         ),

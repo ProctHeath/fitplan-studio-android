@@ -6,6 +6,7 @@ import 'package:fitplan_studio/logic/storage.dart';
 import 'package:fitplan_studio/logic/store.dart';
 import 'package:fitplan_studio/logic/workout.dart';
 import 'package:fitplan_studio/main.dart';
+import 'package:fitplan_studio/ui/components.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -108,17 +109,39 @@ void main() {
     expect(find.text('Exercice 1 sur 6'), findsOneWidget);
     await press('Commencer');
     for (var set = 1; set <= 3; set++) {
-      expect(find.text('Série $set sur 3'), findsOneWidget);
+      if (set == 1) {
+        expect(find.text('Série 1 sur 3'), findsOneWidget);
+        await tester.tap(find.bySemanticsLabel('Moins, Répétitions'));
+        await tester.pump();
+        await tester.tap(find.bySemanticsLabel('Poids : Sans'));
+        await tester.pump(const Duration(seconds: 1));
+        await tester.enterText(find.byType(TextFormField), '12,5');
+        await tester.tap(find.text('OK'));
+        await tester.pump(const Duration(seconds: 1));
+      }
+      expect(find.text('Série $set sur 3 · 12,5 kg'), findsOneWidget);
       await press('Série terminée');
       expect(find.text('Repos'), findsOneWidget);
       await press(set < 3 ? 'Commencer la série ${set + 1}' : 'Exercice suivant');
     }
     expect(find.text('Exercice 2 sur 6'), findsOneWidget);
+    final first = store.program('prog_beginner')!.exercises.first;
+    expect(first.logs, List.filled(3, SetLog(first.reps - 1, 12.5)));
+
+    // Une série passée se corrige
+    await tap(find.text('Voir toutes les séries'));
+    await tap(find.text('${first.reps - 1} rép. · 12,5 kg').first);
+    await tap(find.bySemanticsLabel('Plus, Répétitions'));
+    await tester.tapAt(const Offset(20, 100));
+    await tester.pumpAndSettle();
+    expect(store.program('prog_beginner')!.exercises.first.logs.first, SetLog(first.reps, 12.5));
+    expect(find.byTooltip("Changer l'ordre"), findsNothing);
+    await tap(find.byTooltip('Retour'));
 
     // Autre exercice, choisi dans la liste ; annulation pendant le « 3, 2, 1 »
     await tap(find.text('Voir toutes les séries'));
     await tap(find.text('Passer à cet exercice').first);
-    expect(find.text('Planche'), findsOneWidget);
+    expect(find.text('Planche'), findsNWidgets(2), reason: "en titre et dans la vue d'ensemble");
     await press('Commencer');
     expect(store.workout!.phase, WorkoutPhase.work);
     await press('Annuler');
@@ -133,6 +156,12 @@ void main() {
     await tap(find.text('Enregistrer'));
     expect(store.sessions.single.durationMinutes, 5);
     expect(find.text('Bonjour Test'), findsOneWidget);
+
+    // Le détail de la séance montre chaque série
+    await tap(find.byType(SessionRow));
+    expect(find.text('${first.reps} rép. · 12,5 kg'), findsOneWidget);
+    expect(find.text('prévu : ${first.reps} rép.'), findsNWidgets(2));
+    await tap(find.byTooltip('Retour'));
     await tap(find.text('Programmes'));
 
     // Deux séances personnelles
@@ -163,6 +192,26 @@ void main() {
     await tap(find.text('Supprimer'));
     await tap(find.text('Supprimer'));
     expect(store.customPrograms.single.name, 'Push');
+
+    // Exercices créés à la chaîne, puis réordonnés
+    await tap(find.text('Push'));
+    await tap(find.text('Créer un exercice'));
+    await tester.enterText(find.byType(TextField), 'Dips');
+    await tester.pumpAndSettle();
+    await tap(find.text('Ajouter et en créer un autre'));
+    expect(find.text('Ajouté : Dips'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'Pompes');
+    await tester.pumpAndSettle();
+    await tap(find.text('Ajouter'));
+    Iterable<String> names() => store.customPrograms.single.exercises.map((e) => e.name);
+    expect(names(), ['Burpees', 'Dips', 'Pompes']);
+    expect(store.customPrograms.single.exercises.map((e) => e.summary).toSet().length, 1, reason: 'mêmes valeurs');
+    await tap(find.text("Changer l'ordre"));
+    await tester.drag(find.byIcon(Icons.drag_handle).last, const Offset(0, -400));
+    await tester.pumpAndSettle();
+    expect(names(), ['Pompes', 'Burpees', 'Dips']);
+    await tap(find.byTooltip('Retour'));
+    await tap(find.byTooltip('Retour'));
 
     // Suppression par balayage
     await tap(find.text('Nutrition'));

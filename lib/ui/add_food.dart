@@ -93,17 +93,50 @@ class _AddFoodScreenState extends State<AddFoodScreen> {
     );
   }
 
-  Widget _foodSection(String title, List<Food> foods, {String? footer}) => Section(
-    title: title,
-    footer: footer,
-    children: [
-      for (final food in foods)
-        FoodRow(
-          name: food.name,
-          detail: [?food.brand, 'pour 100 g'].join(' · '),
-          calories: food.per100g.calories,
-          onTap: () => _choose(food),
+  static const _corner = Radius.circular(26);
+
+  /// Même aspect que `Section`, mais seules les lignes visibles sont construites.
+  Widget _foodSection(String title, List<Food> foods, {String? footer}) => SliverMainAxisGroup(
+    slivers: [
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 8, 18, 10),
+          child: Semantics(
+            header: true,
+            child: Text(
+              title,
+              style: const TextStyle(color: AppColors.secondary, fontSize: 16, fontWeight: FontWeight.w600),
+            ),
+          ),
         ),
+      ),
+      DecoratedSliver(
+        decoration: const BoxDecoration(color: AppColors.card, borderRadius: BorderRadius.all(_corner)),
+        sliver: SliverList.separated(
+          itemCount: foods.length,
+          separatorBuilder: (_, _) => const Divider(indent: 18, endIndent: 18),
+          itemBuilder: (_, i) => Material(
+            type: MaterialType.transparency,
+            borderRadius: BorderRadius.vertical(
+              top: i == 0 ? _corner : Radius.zero,
+              bottom: i == foods.length - 1 ? _corner : Radius.zero,
+            ),
+            clipBehavior: i == 0 || i == foods.length - 1 ? Clip.antiAlias : Clip.none,
+            child: FoodRow(
+              name: foods[i].name,
+              detail: [?foods[i].brand, 'pour 100 g'].join(' · '),
+              calories: foods[i].per100g.calories,
+              onTap: () => _choose(foods[i]),
+            ),
+          ),
+        ),
+      ),
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(18, footer == null ? 0 : 8, 18, 20),
+          child: footer == null ? null : Text(footer, style: const TextStyle(color: AppColors.secondary, fontSize: 13)),
+        ),
+      ),
     ],
   );
 
@@ -114,28 +147,30 @@ class _AddFoodScreenState extends State<AddFoodScreen> {
     if (_error == null && results != null && results.isNotEmpty) {
       return _foodSection('Produits en ligne', results, footer: footer);
     }
-    return Section(
-      title: 'Produits en ligne',
-      footer: footer,
-      children: [
-        if (_error != null)
-          ListTile(
-            title: Text(_error!, style: const TextStyle(color: AppColors.secondary)),
-            trailing: TextButton(onPressed: _onChanged, child: const Text('Réessayer')),
-          )
-        else if (_loading)
-          const ListTile(
-            leading: SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2.5)),
-            title: Text('Recherche en cours…', style: TextStyle(color: AppColors.secondary)),
-          )
-        else
-          ListTile(
-            title: Text(
-              results == null ? 'Continue à écrire pour chercher en ligne.' : 'Aucun produit trouvé pour « $_text ».',
-              style: const TextStyle(color: AppColors.secondary),
+    return SliverToBoxAdapter(
+      child: Section(
+        title: 'Produits en ligne',
+        footer: footer,
+        children: [
+          if (_error != null)
+            ListTile(
+              title: Text(_error!, style: const TextStyle(color: AppColors.secondary)),
+              trailing: TextButton(onPressed: _onChanged, child: const Text('Réessayer')),
+            )
+          else if (_loading)
+            const ListTile(
+              leading: SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2.5)),
+              title: Text('Recherche en cours…', style: TextStyle(color: AppColors.secondary)),
+            )
+          else
+            ListTile(
+              title: Text(
+                results == null ? 'Continue à écrire pour chercher en ligne.' : 'Aucun produit trouvé pour « $_text ».',
+                style: const TextStyle(color: AppColors.secondary),
+              ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -169,26 +204,30 @@ class _AddFoodScreenState extends State<AddFoodScreen> {
             ),
           ),
           Expanded(
-            child: ListView(
+            child: CustomScrollView(
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-              children: [
-                if (_text.isEmpty) ...[
-                  Section(
-                    children: [
-                      ChoiceTile(
-                        title: 'Repas',
-                        value: _meal,
-                        options: MealType.values,
-                        label: (m) => m.label,
-                        onChanged: (m) => setState(() => _meal = m),
+              slivers: [
+                for (final sliver in [
+                  if (_text.isEmpty) ...[
+                    SliverToBoxAdapter(
+                      child: Section(
+                        children: [
+                          ChoiceTile(
+                            title: 'Repas',
+                            value: _meal,
+                            options: MealType.values,
+                            label: (m) => m.label,
+                            onChanged: (m) => setState(() => _meal = m),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
-                  if (recent.isNotEmpty) _foodSection('Récents', recent),
-                ],
-                if (common.isNotEmpty) _foodSection('Aliments courants', common),
-                if (_text.isNotEmpty) _online(),
+                    ),
+                    if (recent.isNotEmpty) _foodSection('Récents', recent),
+                  ],
+                  if (common.isNotEmpty) _foodSection('Aliments courants', common),
+                  if (_text.isNotEmpty) _online(),
+                ])
+                  SliverPadding(padding: const EdgeInsets.symmetric(horizontal: 16), sliver: sliver),
               ],
             ),
           ),

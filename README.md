@@ -40,6 +40,7 @@ Sans compte, sans pub, sans abonnement.
 |---|---|
 | 🏋️ **Entraînement** | 5 programmes prêts à l'emploi et autant de séances perso que tu veux (Push, Pull, Jambes…), avec leur icône et leur couleur. L'app conseille le bon selon ton niveau, ton objectif et ton matériel. |
 | ⏱️ **Séance guidée** | Un écran par série, en plein écran : le nom de l'exercice, un « 3, 2, 1 », puis le repos qui se lance tout seul. La série suivante part quand tu veux. |
+| 💪 **Performances** | Répétitions et poids se règlent pendant la série. Chaque série est gardée et comparée à ce qui était prévu, et l'app te rappelle ta dernière fois. |
 | 🥗 **Nutrition** | Recherche par nom, marque ou code-barres dans [Open Food Facts](https://fr.openfoodfacts.org), et 78 aliments courants disponibles hors ligne. |
 | 📊 **Progrès** | Calories dépensées et mangées, durée, séries de jours, sur la semaine ou sur 30 jours. |
 | 🎯 **Objectifs personnels** | Calories, protéines, glucides et lipides calculés à partir de ton profil. |
@@ -69,7 +70,7 @@ Une icône adaptative, avec une version monochrome qui prend les couleurs du fon
 | **Perte de poids** | −20 %, 500 kcal au plus, avec un plancher de 1 500 kcal (homme) ou 1 200 kcal (femme) |
 | **Prise de masse** | +10 %, 300 kcal au plus |
 | **Protéines** | 1,8 g/kg en perte de poids ou prise de masse, sinon 1,4 g/kg |
-| **Dépense d'une séance** | MET × 3,5 × poids ÷ 200 × minutes |
+| **Dépense d'une séance** | MET × 3,5 × poids ÷ 200 × minutes prévues × part des séries faites. Le temps passé entre les séries ne compte pas |
 
 Les résultats sont **identiques à ceux de la version iPhone**, comparés sur 60 480 profils.
 

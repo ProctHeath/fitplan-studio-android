@@ -1,23 +1,23 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
 import '../logic/profile.dart';
 import '../logic/store.dart';
 import '../logic/workout.dart';
 import 'components.dart';
 import 'settings.dart';
+import 'session_detail.dart';
 import 'theme.dart';
 import 'workout_detail.dart';
 import 'workout_player.dart';
 
 class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key, required this.onOpenNutrition});
+  const HomeScreen({super.key, required this.store, required this.onOpenNutrition});
 
+  final Store store;
   final VoidCallback onOpenNutrition;
 
   @override
   Widget build(BuildContext context) {
-    final store = context.watch<Store>();
     final summary = store.stats.weekSummary;
     final recent = store.sessions.take(3).toList();
     return LargeTitlePage(
@@ -80,7 +80,10 @@ class HomeScreen extends StatelessWidget {
                   children: [
                     for (final (i, session) in recent.indexed) ...[
                       if (i > 0) const Divider(height: 24),
-                      SessionRow(session: session),
+                      InkWell(
+                        onTap: () => open(context, SessionDetailScreen(session: session)),
+                        child: SessionRow(session: session),
+                      ),
                     ],
                   ],
                 ),

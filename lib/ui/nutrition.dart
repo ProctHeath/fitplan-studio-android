@@ -9,11 +9,12 @@ import 'components.dart';
 import 'theme.dart';
 
 class NutritionScreen extends StatelessWidget {
-  const NutritionScreen({super.key});
+  const NutritionScreen({super.key, required this.store});
+
+  final Store store;
 
   @override
   Widget build(BuildContext context) {
-    final store = context.watch<Store>();
     final target = store.plan?.target;
     return LargeTitlePage(
       title: 'Nutrition',
